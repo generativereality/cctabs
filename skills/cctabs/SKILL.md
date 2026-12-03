@@ -21,7 +21,7 @@ You drive Claude Code and Codex CLI sessions that each run in their own **termin
 5. **Editing a branch other than the checkout's → `--worktree`,** pointed at the repo root: `cctabs new fix-1789 ~/Dev/myapp --worktree`. Never pass a worktree folder you made yourself. → [worktrees.md](references/worktrees.md)
 6. **Parallel tabs only for work that won't need merging** (separate repos, new folders, independent features). Subtasks on the same evolving code: subagents, or one after another. → [spawning.md](references/spawning.md)
 7. **Before messaging a tab, read what it has said:** `cctabs transcript <tab>` (`scrollback` shows only the screen). Pick the owner by its branch, not its name. → [routing.md](references/routing.md)
-8. **Read a send's last line and exit code.** `NOT SENT to …` (exit 1) means nothing arrived. A busy-tab or draft refusal is usually right: shorten, wait, or ask. → [sending.md](references/sending.md)
+8. **Read a send's last line and exit code.** `NOT SENT to …` (exit 1) means nothing arrived. A busy-tab or draft refusal is usually right: shorten, wait, or ask. Text after an idle `❯` marked `⟨suggestion: …⟩` is Claude's own ghost text, not someone's unsent draft. → [sending.md](references/sending.md)
 9. **Never close a tab without the user's OK,** and close by id. Ask: "These look idle: `x`, `y`. Close any?"
 10. **Never guess your own tab name:** `cctabs whoami` (`unknown` is a real answer).
 11. **Restarting Tabby or the computer:** `cctabs restart-tabby` / `cctabs prepare-reboot`, never by hand. Run once without `--yes` to show what it saves and closes, ask, then `--yes`; your turn ends with the tab. After a reboot: `cctabs restore --pending`. → [restore-and-restart.md](references/restore-and-restart.md)
