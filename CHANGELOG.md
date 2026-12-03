@@ -5,6 +5,8 @@ page lives at [cctabs.com/changelog](https://cctabs.com/changelog).
 
 ## Unreleased
 
+- **A prompt suggestion is no longer mistaken for a typed draft.** An idle Claude shows a guess at your next message in its empty input box: dim text that Tab accepts. Scrollback printed it as plain text, so it read exactly like a draft someone never sent, and agents driving the tab held back their sends on it. `cctabs scrollback` now shows it as `❯ ⟨suggestion: …⟩`, `cctabs sessions` says so, and `sessions --json` reports `prompt: {typed, suggestion}`. `send` already treated the box as empty, and typing replaces the suggestion (Claude Code draws it as the input's placeholder). Needs tabby-cctabs with the `screen` capability (0.1.6+); with an older plugin nothing changes.
+
 ## 0.8.0 — 2026-11-10
 
 - **`cctabs new --engine opencode|pi|hermes` opens a tab running opencode, pi or Hermes Agent.** The tab is named like any other and starts the harness's own interactive TUI, with `--prompt`/`--file` as its first turn, `-m` as its model and `--resume <id>` as the session to continue, all passed on argv (`opencode --prompt=`, `pi -- <message>`, `hermes chat --query=`), so nothing is typed into the TUI. If the harness is not installed, `new` says so with its install line. On Windows the launch goes through the same encoded Node bootstrap as Codex, so no prompt text is parsed by cmd or Git Bash. Session status, `fork`, `--suspended` and `restore` still know only Claude and Codex; these tabs read as plain tabs there for now.
