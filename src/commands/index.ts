@@ -17,6 +17,7 @@ import { whoamiCommand } from './whoami.js'
 import { scrollbackCommand } from './scrollback.js'
 import { transcriptCommand } from './transcript.js'
 import { sendCommand } from './send.js'
+import { keyCommand } from './key.js'
 import { configCommand } from './config-cmd.js'
 import { restoreCommand } from './restore.js'
 import { manifestCommand } from './manifest.js'
@@ -93,6 +94,7 @@ const subCommands = new Map([
   // work out?", which is the question the command exists for.
   ['findings', transcriptCommand],
   ['send', sendCommand],
+  ['key', keyCommand],
   ['config', configCommand],
   ['restore', restoreCommand],
   ['manifest', manifestCommand],

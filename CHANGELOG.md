@@ -6,6 +6,7 @@ page lives at [cctabs.com/changelog](https://cctabs.com/changelog).
 ## Unreleased
 
 - **A prompt suggestion is no longer mistaken for a typed draft.** An idle Claude shows a guess at your next message in its empty input box: dim text that Tab accepts. Scrollback printed it as plain text, so it read exactly like a draft someone never sent, and agents driving the tab held back their sends on it. `cctabs scrollback` now shows it as `❯ ⟨suggestion: …⟩`, `cctabs sessions` says so, and `sessions --json` reports `prompt: {typed, suggestion}`. `send` already treated the box as empty, and typing replaces the suggestion (Claude Code draws it as the input's placeholder). Needs tabby-cctabs with the `screen` capability (0.1.6+); with an older plugin nothing changes.
+- **Fix: a restored session could come back in the wrong repo.** When a tab's session id came from the running Claude rather than from the tab's directory, `sessions --json` and the fleet manifest still took the tab's cwd as the session's dir. A tab whose shell sat in one repo while its Claude worked in another was therefore restored in the wrong repo, where it loaded that repo's CLAUDE.md, and every restart repeated it. The dir now comes from the transcript's last recorded cwd, unless the tab's dir is the same tree (a worktree's repo root, a subdirectory). The manifest warns `tab-cwd-mismatch`, `sessions --json` reports `tab_cwd_mismatch`, and `restore` says when it overrules a manifest's dir.
 
 ## 0.8.0 — 2026-11-10
 

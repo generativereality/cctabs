@@ -44,6 +44,7 @@ cctabs new <name> [dir] --engine codex      # Codex CLI instead of Claude (also 
 cctabs resume <name> [dir]                  # continue that tab's last conversation
 cctabs fork <tab> [-n new-name]             # same conversation, new tab
 cctabs send <tab> "…"                       # type into a tab; --path <file> to hand it a file
+cctabs key <tab> <option> -q "<question>"   # press the option a PERSON chose on the tab's menu (sending.md)
 cctabs transcript <tab> [n]                 # what it has said (last n messages)
 cctabs scrollback <tab> [n]                 # what its screen shows
 cctabs suspend <tab> / cctabs wake <tab>    # put a tab to sleep / wake it (send also wakes it)
