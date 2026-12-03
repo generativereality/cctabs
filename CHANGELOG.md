@@ -5,6 +5,8 @@ page lives at [cctabs.com/changelog](https://cctabs.com/changelog).
 
 ## Unreleased
 
+- **Fix: a restored session could come back in the wrong repo.** When a tab's session id came from the running Claude rather than from the tab's directory, `sessions --json` and the fleet manifest still took the tab's cwd as the session's dir. A tab whose shell sat in one repo while its Claude worked in another was therefore restored in the wrong repo, where it loaded that repo's CLAUDE.md, and every restart repeated it. The dir now comes from the transcript's last recorded cwd, unless the tab's dir is the same tree (a worktree's repo root, a subdirectory). The manifest warns `tab-cwd-mismatch`, `sessions --json` reports `tab_cwd_mismatch`, and `restore` says when it overrules a manifest's dir.
+
 ## 0.8.0 — 2026-11-10
 
 - **`cctabs new --engine opencode|pi|hermes` opens a tab running opencode, pi or Hermes Agent.** The tab is named like any other and starts the harness's own interactive TUI, with `--prompt`/`--file` as its first turn, `-m` as its model and `--resume <id>` as the session to continue, all passed on argv (`opencode --prompt=`, `pi -- <message>`, `hermes chat --query=`), so nothing is typed into the TUI. If the harness is not installed, `new` says so with its install line. On Windows the launch goes through the same encoded Node bootstrap as Codex, so no prompt text is parsed by cmd or Git Bash. Session status, `fork`, `--suspended` and `restore` still know only Claude and Codex; these tabs read as plain tabs there for now.
