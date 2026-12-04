@@ -40,7 +40,7 @@ export async function openHarnessSession(opts: OpenHarnessOptions): Promise<stri
   if (!existsSync(requestedDir)) throw new Error(`Directory does not exist: ${requestedDir}`)
   const dir = realpathSync.native(requestedDir)
   const adapter = requireAdapter()
-  if (!adapter.openTabDirect) throw new Error(`${HARNESS_LABEL[opts.engine]} tabs need the Tabby plugin.`)
+  if (!adapter.openTabDirect) throw new Error(`${HARNESS_LABEL[opts.engine]} tabs need a backend that opens a tab with a command (Tabby with its plugin, or Orca).`)
 
   const shell = resolveTabShell()
   const args = harnessArgs(opts.engine, { prompt: opts.prompt, resumeId: opts.resumeId, model: opts.model, name: opts.tabName })

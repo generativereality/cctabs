@@ -16,7 +16,7 @@ cctabs restore [dir] [--dry]             # resume every empty tab by name search
 cctabs restore --manifest <file|-> [-c] [--dry]  # resume from an explicit {name,dir,session_id,backend?} list — accepts `cctabs sessions --json` directly
 cctabs manifest [-o file] [--repoint-missing-dirs <dir>]  # snapshot the fleet as a VALIDATED manifest: one entry per session id, this session left out, dirs + transcripts checked
 cctabs restart [--all | --only a,b] [--dry]      # restart Claude in every tab (new Claude Code version): snapshot → stop → restore → audit. Bare = plan only
-cctabs restart-tabby [--yes]              # restart TABBY without losing tabs: save all → close → quit+reopen → restore in a new tab
+cctabs restart-app [--yes]                # restart the terminal app (Tabby or Orca) without losing tabs: save all → close → quit+reopen → restore in a new tab. `restart-tabby` is the old name
 cctabs prepare-reboot [--yes]             # before restarting the computer: save all + close; afterwards `cctabs restore --pending`
 cctabs suspend <tab> [<tab>…] [-c <colour>]  # stop Claude, leave a placeholder that knows its session (NOT on remote control until woken)
 cctabs wake <tab>                        # wake a suspended tab, wait for a READY prompt (so do `resume <name>`, Enter, or just `send`)

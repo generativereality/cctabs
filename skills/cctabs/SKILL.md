@@ -1,16 +1,16 @@
 ---
 name: cctabs
 description: |
-  cctab / cctabs / terminal tabs — open, list, fork, close, watch and drive Claude Code or Codex CLI sessions that each run in their own real Tabby terminal tab. The CLI is `cctabs` (also installed as `cctab`).
+  cctab / cctabs / terminal tabs — open, list, fork, close, watch and drive Claude Code or Codex CLI sessions that each run in their own real terminal tab (Tabby or Orca). The CLI is `cctabs` (also installed as `cctab`).
 
   The word "tab" is DECISIVE, and a subagent is NOT a tab. If the user says "tab" / "cctab" / "cctabs" — even paired with a task, and even when that task sounds like background or parallel work (e.g. "open a tab and fix Y asap") — they mean a real terminal tab running its own agent session: CALL THIS SKILL, never the Agent tool. Most common use: "open a tab with prompt <task>" maps directly to `cctabs new <name> [dir] --prompt "<task>"`. A subagent's output is invisible in the terminal and it cannot be attached to, resumed, watched or driven. Use the Agent tool ONLY when the user explicitly says "subagent", "background agent", or "in parallel without a new tab".
 
-  TRIGGER when the user says any of: "open a tab", "open a new tab", "open a tab with prompt …", "open a tab and <do X>", "open a tab that <does X>", "open a new cctab" (singular alias), "spawn a tab", "a new cctabs session", "in another tab", "in a separate tab", "fork this tab", "list my tabs", "close that tab", "send to <tab>", "resume <name>" — anything that refers to a terminal tab running Claude Code. ALSO trigger for: "/cctabs", or Tabby tab management for Claude Code.
+  TRIGGER when the user says any of: "open a tab", "open a new tab", "open a tab with prompt …", "open a tab and <do X>", "open a tab that <does X>", "open a new cctab" (singular alias), "spawn a tab", "a new cctabs session", "in another tab", "in a separate tab", "fork this tab", "list my tabs", "close that tab", "send to <tab>", "resume <name>" — anything that refers to a terminal tab running Claude Code. ALSO trigger for: "/cctabs", or Tabby / Orca tab management for Claude Code.
 
   NOT for: browser tabs (use browser-automation), tmux panes, or screen sessions.
 ---
 
-You drive Claude Code and Codex CLI sessions that each run in their own **terminal tab** (Tabby, not a browser), with the `cctabs` CLI. This file is the core; each reference below says when to open it. Where this text and `cctabs <cmd> --help` disagree, trust the binary.
+You drive Claude Code and Codex CLI sessions that each run in their own **terminal tab** (Tabby or Orca, not a browser), with the `cctabs` CLI. This file is the core; each reference below says when to open it. Where this text and `cctabs <cmd> --help` disagree, trust the binary.
 
 ## Rules
 
@@ -24,11 +24,12 @@ You drive Claude Code and Codex CLI sessions that each run in their own **termin
 8. **Read a send's last line and exit code.** `NOT SENT to …` (exit 1) means nothing arrived. A busy-tab or draft refusal is usually right: shorten, wait, or ask. Text after an idle `❯` marked `⟨suggestion: …⟩` is Claude's own ghost text, not someone's unsent draft. → [sending.md](references/sending.md)
 9. **Never close a tab without the user's OK,** and close by id. Ask: "These look idle: `x`, `y`. Close any?"
 10. **Never guess your own tab name:** `cctabs whoami` (`unknown` is a real answer).
-11. **Restarting Tabby or the computer:** `cctabs restart-tabby` / `cctabs prepare-reboot`, never by hand. Run once without `--yes` to show what it saves and closes, ask, then `--yes`; your turn ends with the tab. After a reboot: `cctabs restore --pending`. → [restore-and-restart.md](references/restore-and-restart.md)
+11. **Restarting the terminal app (Tabby or Orca) or the computer:** `cctabs restart-app` (old name `restart-tabby`) / `cctabs prepare-reboot`, never by hand. Run once without `--yes` to show what it saves and closes, ask, then `--yes`; your turn ends with the tab. After a reboot: `cctabs restore --pending`. → [restore-and-restart.md](references/restore-and-restart.md)
 
 ## When a command fails on setup
 
 - **Not installed:** ask, then `npm install -g @generativereality/cctabs`.
+- **Orca needs no plugin:** cctabs drives it through Orca's own `orca` CLI. `--color` and `sort` are Tabby-only.
 - **"Tabby plugin not reachable":** ask, then `cctabs install-tabby-plugin --yes` (it saves the tabs, restarts Tabby and restores them; your turn ends there).
 - **`[cctabs] OUTDATED …` on stderr:** offer `npm install -g @generativereality/cctabs@latest`; the skill and the CLI update separately.
 - Anything else: `cctabs doctor`. → [install.md](references/install.md), [troubleshooting.md](references/troubleshooting.md)
@@ -62,7 +63,7 @@ The rest (`restore`, `manifest`, `restart`, `export`/`import`, `profile-copy`, `
 - [routing.md](references/routing.md): which tab gets a message. Before relaying anything across a fleet.
 - [trust-gate.md](references/trust-gate.md): the trust dialog, which folders show it, and what it has cost.
 - [worktrees.md](references/worktrees.md): when to use `--worktree`, existing branches, a session whose worktree is gone.
-- [restore-and-restart.md](references/restore-and-restart.md): restore after a reboot, manifests, `restart`, `restart-tabby`.
+- [restore-and-restart.md](references/restore-and-restart.md): restore after a reboot, manifests, `restart`, `restart-app` (`restart-tabby`).
 - [suspended-tabs.md](references/suspended-tabs.md): `suspend`/`wake`, `restore --suspended`. When a tab shows ⏸.
 - [backends-and-accounts.md](references/backends-and-accounts.md): other providers, other Claude accounts, `profile-copy`.
 - [codex.md](references/codex.md): Codex CLI tabs.

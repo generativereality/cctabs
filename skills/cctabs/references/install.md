@@ -68,7 +68,7 @@ cctabs install-tabby-plugin --yes
 
 What it does, in order:
 1. `npm install --legacy-peer-deps --prefix <tabby-plugins-dir> tabby-cctabs@0.2.1`
-2. The same controlled restart as `cctabs restart-tabby`: saves every open session, closes the
+2. The same controlled restart as `cctabs restart-app`: saves every open session, closes the
    other tabs, quits and reopens Tabby, and restores everything in a new tab — this session
    included. See [restore-and-restart.md](restore-and-restart.md#restarting-tabby-or-the-computer).
 
@@ -83,6 +83,10 @@ If it fails, it says why and leaves Tabby alone. `--legacy-peer-deps` is what it
 If the user prefers, point them at Tabby → **Settings → Plugins**, search "cctabs", click install, then quit + reopen Tabby. Same end state.
 
 Do not assume an unfamiliar terminal means cctabs is unusable — check `cctabs doctor` first, and note that over SSH the detection falls back to probing the Tabby plugin.
+
+## Orca: nothing to install
+
+In an Orca terminal (`TERM_PROGRAM=Orca`) cctabs uses Orca's own `orca` CLI and needs no plugin. `cctabs doctor` checks that the Orca runtime answers (`orca status`). Over SSH, where `TERM_PROGRAM` is empty, cctabs tries the Tabby plugin first and then `orca status`; `CCTABS_TERMINAL=orca` skips the guessing. `CCTABS_ORCA_BIN` points at an `orca` that isn't on PATH (the CLI lives in `/Applications/Orca.app/Contents/Resources/bin`, which Orca puts on PATH only inside its own terminals).
 
 ## Driving a remote Tabby over SSH
 

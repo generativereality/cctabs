@@ -173,8 +173,20 @@ export async function sendTextWithConfirmation(
   const attempts = opts.attempts ?? 3
   const pollCount = opts.pollCount ?? 8
   const pollIntervalMs = opts.pollIntervalMs ?? 300
-  const check = (): PasteVerdict =>
-    judgePaste(readPasteEvidence(adapter.scrollback(blockId, 60), sentinel), expectedLines)
+  // The scrollback first, as always. The rendered screen is a second witness,
+  // consulted only when the scrollback saw nothing — so it can turn a missed
+  // landing into a seen one, never the reverse. It matters where the backend's
+  // scrollback is the raw output stream (Orca): Claude redraws its input line
+  // by diffs, so typed text reaches the stream in fragments no fingerprint
+  // matches, while the screen shows it whole.
+  const check = async (): Promise<PasteVerdict> => {
+    const fromBuffer = judgePaste(readPasteEvidence(adapter.scrollback(blockId, 60), sentinel), expectedLines)
+    if (fromBuffer.landed || !adapter.screenText) return fromBuffer
+    const screen = await adapter.screenText(blockId)
+    if (!screen) return fromBuffer
+    const fromScreen = judgePaste(readPasteEvidence(screen, sentinel), expectedLines)
+    return fromScreen.landed ? fromScreen : fromBuffer
+  }
 
   let verdict: PasteVerdict = { landed: false, confirmed: false, detail: 'the send was never attempted' }
   for (let attempt = 0; attempt < attempts && !verdict.landed; attempt++) {
@@ -185,7 +197,7 @@ export async function sendTextWithConfirmation(
     await adapter.sendInput(blockId, payload)
     for (let i = 0; i < pollCount; i++) {
       await sleepFn(pollIntervalMs)
-      verdict = check()
+      verdict = await check()
       if (verdict.landed) break
     }
   }
@@ -262,6 +274,18 @@ async function sendInitialPrompt(
   }
 
   const prompt = readFileSync(initialPromptFile, 'utf-8').trimEnd()
+
+  // The backend's own agent-aware delivery, when it has one for this tab
+  // (Orca): one call that pastes, submits, and reports the turn starting.
+  // `null` means it recognised no agent here and typed nothing.
+  if (adapter.submitPrompt) {
+    const native = await adapter.submitPrompt(blockId, prompt, { waitSec: 30 })
+    if (native) {
+      if (!native.accepted) consola.warn(`Initial prompt was not accepted (${native.detail}). Send it yourself: cctabs send <tab> --path ${initialPromptFile}`)
+      else if (native.observed && !native.submitted) consola.warn(`Initial prompt was typed but no turn started (${native.detail}) — switch to the tab and press Enter.`)
+      return
+    }
+  }
 
   // Stage 1: paste, confirm it landed, re-paste if dropped.
   const sent = await sendTextWithConfirmation(adapter, blockId, prompt, { bracketedPaste: true })
