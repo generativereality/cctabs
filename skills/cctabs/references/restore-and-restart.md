@@ -1,6 +1,6 @@
 # Restoring, restarting and the resume picker
 
-> Read when restarting Tabby or the computer, bringing tabs back after a reboot, restoring from a manifest, restarting the fleet onto a new Claude Code version, or facing the "Resume from summary" picker.
+> Read when restarting Tabby, Orca or the computer, bringing tabs back after a reboot, restoring from a manifest, restarting the fleet onto a new Claude Code version, or facing the "Resume from summary" picker.
 >
 > Reference for the `cctabs` skill — moved out of [SKILL.md](../SKILL.md) to keep it short.
 
@@ -9,9 +9,11 @@
 Two commands, for when you know a restart is coming:
 
 ```bash
-cctabs restart-tabby      # Tabby only: save → close → quit Tabby → reopen → restore, unattended
+cctabs restart-app        # the terminal app, Tabby or Orca: save → close → quit → reopen → restore, unattended
 cctabs prepare-reboot     # the computer: save → close; after the reboot, `cctabs restore --pending`
 ```
+
+`restart-app` restarts the terminal it runs in. `restart-tabby` is its old name and still works.
 
 Both start the same way, and stop before closing anything if a step doesn't check out:
 
@@ -29,7 +31,7 @@ Both start the same way, and stop before closing anything if a step doesn't chec
 
 Then `prepare-reboot` stops: reboot, open Tabby, run `cctabs restore --pending`.
 
-`restart-tabby` hands over to a detached worker (log in `~/.config/cctabs/fleet/restart-*.log`):
+`restart-app` hands over to a detached worker (log in `~/.config/cctabs/fleet/restart-*.log`):
 
 5. Closes the last tab, its own. Tabby asks `"…" is still running. Close?` on quit for any tab
    with a running process, which would hold a scripted quit until someone clicks.
@@ -40,6 +42,17 @@ Then `prepare-reboot` stops: reboot, open Tabby, run `cctabs restore --pending`.
    hasn't: a second Tabby on top of a stuck one is worse than a message.
 8. Reopens Tabby, waits up to 120s for the plugin to answer, and opens one tab running
    `cctabs restore --pending`.
+
+**Orca** works the same way, with three differences:
+- Readiness is Orca's runtime answering with its window up (`orca status`), not a plugin.
+- The restore tab opens in the Orca workspace the command ran from, since Orca opens terminals
+  only inside its projects.
+- On Windows, the worker is started through Explorer. Orca kills a pane's whole process tree when
+  the pane closes, detached children included, and the worker closes its own pane. Orca is quit
+  by its main process id, not by image name: its terminal daemon is also `Orca.exe`. Run end to
+  end on Windows 11 ARM64 with Orca 1.4.248, 2026-11-04, with running and suspended fleets.
+  Orca's first-run onboarding is a modal that holds the quit; the worker then waits 60s and stops
+  without reopening anything, as for any dialog.
 
 **Big fleets restore partly suspended.** With more than 30 sessions, sessions idle for over 3 days
 come back as placeholders that wake on Enter or `cctabs send` (`--suspend-older-than <age>` to

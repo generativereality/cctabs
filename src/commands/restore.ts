@@ -6,7 +6,8 @@ import { join, resolve } from 'path'
 import { homedir } from 'os'
 import { readFileSync, existsSync } from 'fs'
 import { define } from 'gunshi'
-import { readPending, clearPending, fleetDir, bringTabbyToFront } from '../core/fleet-state.js'
+import { detectTerminal } from '../core/terminal.js'
+import { readPending, clearPending, fleetDir, bringAppToFront, pendingReasonText } from '../core/fleet-state.js'
 import { consola } from 'consola'
 import { loadConfig } from '../core/config.js'
 import { requireAdapter, type TerminalAdapter } from '../core/adapter.js'
@@ -32,7 +33,8 @@ import { liveSessionPids, readProcessTable, type ProcRow } from '../core/claude-
 import { pidAlive } from '../core/tab-exit.js'
 import { placeholderSessions, readRecords } from '../core/suspend.js'
 import { parseAgeCutoff, suspendOlderThan } from '../core/restore-age.js'
-import { installPlaceholderInShell, openPlaceholderTab, placeholderShellOrThrow, suspendedTabsIn } from '../core/suspend-ops.js'
+import { waitForTabExit } from '../core/tab-exit.js'
+import { PLACEHOLDER_WAIT_MS, CAP_SUSPEND_BY_NEW_TAB, installPlaceholderInShell, openPlaceholderTab, placeholderShellOrThrow, suspendedTabsIn } from '../core/suspend-ops.js'
 
 /**
  * Settle after each direct-spawn recreate when the backend can't guarantee the
@@ -84,7 +86,7 @@ export const restoreCommand = define({
     if (usePending) {
       if (manifestPath) { consola.error('--pending restores the saved fleet; it does not combine with --manifest.'); process.exit(1) }
       if (!pending) { consola.error(`No pending restore in ${fleetDir()}. \`cctabs restart-tabby\` and \`cctabs prepare-reboot\` leave one.`); process.exit(1) }
-      consola.info(`Pending restore: ${pending.sessions} session(s), saved ${new Date(pending.savedAt).toLocaleString()} before ${pending.reason === 'reboot' ? 'a reboot' : 'a Tabby restart'}.`)
+      consola.info(`Pending restore: ${pending.sessions} session(s), saved ${new Date(pending.savedAt).toLocaleString()} before ${pendingReasonText(pending.reason)}.`)
       manifestPath = pending.manifest
       createMissing = true
       if (!olderThan && !suspended) olderThan = pending.suspendOlderThan
@@ -139,7 +141,7 @@ export const restoreCommand = define({
       if (pending && !dryRun) {
         const failed = report ? [...report.outcomes.values()].filter((o) => o === 'failed').length : 0
         // The fleet is back: make sure it is the window in front (macOS).
-        if (process.platform === 'darwin') bringTabbyToFront('darwin')
+        if (process.platform === 'darwin') bringAppToFront(detectTerminal() === 'orca' ? 'orca' : 'tabby', 'darwin')
         if (report && !failed) {
           clearPending()
           consola.success('Pending restore done and cleared.')
@@ -914,10 +916,21 @@ async function executePlan(
   // Suspended attaches get the placeholder instead, and are verified from the
   // process table below rather than by waiting for a Claude to start.
   const asleep = plan.filter((p) => p.action === 'attach' && p.suspended)
+  const byNewTab = capabilities.includes(CAP_SUSPEND_BY_NEW_TAB)
   for (const p of asleep) {
     const color = colorForEntry(p, config)
-    if (color !== undefined) await applyTabColor(adapter, p.tabId!, color)
     try {
+      if (byNewTab) {
+        // Not typed into the tab's shell where that is not dependable (see
+        // CAP_SUSPEND_BY_NEW_TAB): the tab is replaced by one running the
+        // placeholder as its launch command.
+        adapter.deleteBlock(p.blockId!)
+        await waitForTabExit(adapter, p.tabId!, undefined, 10_000)
+        finalTabId.set(p, await openPlaceholderTab(adapter, placeholderRecordOf(p), { color }))
+        results.set(p, '… placeholder tab opened, not yet verified')
+        continue
+      }
+      if (color !== undefined) await applyTabColor(adapter, p.tabId!, color)
       await installPlaceholderInShell(adapter, p.blockId!, p.tabId!, placeholderRecordOf(p))
       results.set(p, '… placeholder sent, not yet verified')
     } catch (err) {
@@ -1199,7 +1212,11 @@ async function verifyPlaceholders(
 ): Promise<void> {
   if (!entries.length) return
   consola.info(`Verifying ${entries.length} suspended tab(s)…`)
-  const deadline = Date.now() + 20_000
+  // Returns as soon as each is seen, so the limit only costs time on a real
+  // failure. 20s was too short for Orca on Windows (2026-11-04): it types the
+  // launch line 5-10s after the pane's prompt, and the placeholder was up and
+  // waiting after the check had already reported it missing.
+  const deadline = Date.now() + PLACEHOLDER_WAIT_MS
   let pending = entries
   while (pending.length) {
     const rows = readProcessTable()
@@ -1217,7 +1234,7 @@ async function verifyPlaceholders(
         return false
       }
       if (final) {
-        results.set(p, `✘ no placeholder for ${shortId(p.sessionId)} appeared within 20s`)
+        results.set(p, `✘ no placeholder for ${shortId(p.sessionId)} appeared within ${PLACEHOLDER_WAIT_MS / 1000}s`)
         outcomes.set(p, 'failed')
         return false
       }

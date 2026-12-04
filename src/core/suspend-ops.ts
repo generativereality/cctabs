@@ -1,5 +1,6 @@
 import { cmdCodexPlaceholder } from './codex-placeholder.js'
 import { readTab } from './open-session.js'
+import { SUSPEND_MARKER } from './session-status.js'
 import { codexReady, codexTrustDialog, type Engine } from './codex.js'
 import { codexLiveSessionPids, matchCodexTabs } from './codex-sessions.js'
 import { existsSync, statSync } from 'fs'
@@ -35,7 +36,7 @@ import {
   type SuspendedMatch,
   type SuspendRecord,
 } from './suspend.js'
-import { pidAlive } from './tab-exit.js'
+import { pidAlive, waitForTabExit } from './tab-exit.js'
 import { locateTranscriptFile } from './transcript.js'
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
@@ -201,19 +202,33 @@ export async function installPlaceholderInShell(
   const record: SuspendRecord = { ...rec, tabId, suspendedAt: new Date().toISOString() }
   writeRecord(record)
   const argv = [shell.command, ...tabLaunchArgv(shell, shell.posix ? placeholderBody(placeholderSpecFor(record)) : cmdCodexPlaceholder(placeholderSpecFor(record)))]
+  if (shell.posix) {
+    // One write, Enter included: a shell at its prompt runs a line that arrives
+    // with its newline however fast it comes, and a lone trailing Enter is the
+    // write that went missing in an Orca pane on Windows (2026-11-04).
+    await adapter.sendInput(blockId, `\x15 exec ${argv.map(shellQuoteArg).join(' ')}\r`)
+    return
+  }
   // cmd's line editor clears with Escape; Ctrl-U becomes part of the command.
-  await adapter.sendInput(blockId, shell.posix ? '\x15' : '\x1b')
+  await adapter.sendInput(blockId, '\x1b')
   await sleep(100)
-  await adapter.sendInput(blockId, shell.posix ? ` exec ${argv.map(shellQuoteArg).join(' ')}` : cmdCodexPlaceholder(placeholderSpecFor(record)))
+  await adapter.sendInput(blockId, cmdCodexPlaceholder(placeholderSpecFor(record)))
   await sleep(200)
   await adapter.sendInput(blockId, '\r')
 }
 
 /**
+ * How long to wait for a placeholder to show in the process table. The waits
+ * return as soon as it does; 10-20s was too short for Orca on Windows, which
+ * types a new pane's launch line 5-10s after its prompt (measured 2026-11-04).
+ */
+export const PLACEHOLDER_WAIT_MS = 45_000
+
+/**
  * Wait until a placeholder is waiting for `sessionId`, from the process table.
  * `undefined` where there is no process table to ask.
  */
-export async function waitForPlaceholder(sessionId: string, timeoutMs = 10_000): Promise<boolean | undefined> {
+export async function waitForPlaceholder(sessionId: string, timeoutMs = PLACEHOLDER_WAIT_MS): Promise<boolean | undefined> {
   const deadline = Date.now() + timeoutMs
   for (;;) {
     const rows = readProcessTable()
@@ -247,6 +262,53 @@ export interface SuspendInput {
 }
 
 /**
+ * Backend capability: put a suspended session into a NEW tab whose launch
+ * command is the placeholder, never by typing it into an existing tab's shell.
+ *
+ * Advertised by the Orca adapter on Windows. There, input typed into a pane
+ * while its process tree changes — Claude exiting, the leftover login shell
+ * starting, an `exec` — is lost or arrives late (measured 2026-11-04, Orca
+ * 1.4.248 on Windows 11 ARM64): of several suspends typed into the shell, some
+ * left no placeholder and one placeholder was woken at once by input that
+ * arrived after it. Placeholders started as a tab's launch command woke three
+ * out of three.
+ */
+export const CAP_SUSPEND_BY_NEW_TAB = 'suspend-by-new-tab'
+
+/**
+ * Wait until the block's last visible line is a shell prompt (`$`, `%`, `>` or
+ * `#` at its end) that has SETTLED — the same on two reads `settleMs` apart —
+ * up to `timeoutMs`. Returns whether one was seen. A backend whose output can't
+ * be read gets the old fixed wait.
+ *
+ * Settled, because a prompt is drawn before the shell is reading: Git Bash in
+ * an Orca pane on Windows (2026-11-04) printed `$` while its startup was still
+ * running, and a placeholder line typed the moment it appeared was dropped.
+ * Typed 8s later the same line ran.
+ */
+export async function waitForShellPrompt(adapter: TerminalAdapter, blockId: string, timeoutMs = 20_000, settleMs = 1500): Promise<boolean> {
+  const start = Date.now()
+  const lastLine = async (): Promise<string | undefined> => {
+    const text = adapter.screenText ? (await adapter.screenText(blockId)) ?? adapter.scrollback(blockId, 20) : adapter.scrollback(blockId, 20)
+    return text.split('\n').map((l) => l.replace(/\s+$/, '')).filter(Boolean).pop()
+  }
+  let readable = false
+  await sleep(500)
+  while (Date.now() - start < timeoutMs) {
+    const first = await lastLine()
+    if (first !== undefined) readable = true
+    if (first && /[$%>#]$/.test(first)) {
+      await sleep(settleMs)
+      if ((await lastLine()) === first) return true
+      continue
+    }
+    await sleep(500)
+  }
+  if (!readable) await sleep(Math.max(0, 2000 - (Date.now() - start)))
+  return false
+}
+
+/**
  * Stop the Claude in a tab and leave the placeholder in its place.
  *
  * The order is what keeps it recoverable: the registry record is written
@@ -277,20 +339,34 @@ export async function suspendTab(adapter: TerminalAdapter, s: SuspendInput): Pro
       removeRecord(s.sessionId)
       throw new Error(`Claude (pid ${s.claudePid}) did not exit within ${(s.killTimeoutMs ?? 20_000) / 1000}s — tab left as it was.`)
     }
-    // Let the tab's launch line reach its trailing `exec $SHELL -l -i` and
-    // draw a prompt; the placeholder is typed into that shell.
-    await sleep(2000)
   }
 
-  const stillThere = adapter.blocksList().some((b) => b.tabid === s.tabId)
+  // A backend where typing into the tab's leftover shell is not dependable
+  // gets a NEW tab running the placeholder as its launch command instead.
+  const byNewTab = (await adapter.backendCapabilities?.())?.includes(CAP_SUSPEND_BY_NEW_TAB) ?? false
+  if (s.claudePid !== undefined && !byNewTab) {
+    // Let the tab's launch line reach its trailing `exec $SHELL -l -i` and
+    // draw a prompt; the placeholder is typed into that shell. Waited for on
+    // screen, not by the clock: a fixed 2s is the old behaviour, and too short
+    // where a login shell starts slowly.
+    await waitForShellPrompt(adapter, s.blockId)
+  }
+
+  let stillThere = adapter.blocksList().some((b) => b.tabid === s.tabId)
+  if (stillThere && byNewTab) {
+    adapter.deleteBlock(s.blockId)
+    await waitForTabExit(adapter, s.tabId, undefined, 10_000)
+    stillThere = false
+  }
   let tabId = s.tabId
   let recreated = false
   if (stillThere) {
     await installPlaceholderInShell(adapter, s.blockId, s.tabId, rec)
   } else {
     // The tab ran Claude as its only process (not a cctabs-launched tab) and
-    // closed with it. Put a placeholder tab back under the same name.
-    tabId = await openPlaceholderTab(adapter, rec, { color: s.suspendedColor !== undefined ? s.suspendedColor : s.color })
+    // closed with it — or the backend wants a new tab (see byNewTab). Put a
+    // placeholder tab back under the same name.
+    tabId = await openPlaceholderTab(adapter, rec, { afterActive: byNewTab, color: s.suspendedColor !== undefined ? s.suspendedColor : s.color })
     recreated = true
   }
 
@@ -406,16 +482,25 @@ export async function wakeSuspendedTab(
   const token = `(${nonce})`
   const { view, seen } = scopedAfter(adapter, t.blockId, token)
 
-  await adapter.sendInput(t.blockId, '\x15' + nonce)
-  await sleep(150)
-  await adapter.sendInput(t.blockId, '\r')
+  // One write, Enter included. The placeholder is a shell `read`, which takes
+  // a line however fast it arrives — the burst rule is Claude's input box,
+  // not this. Sent as two writes, the lone Enter was the part that went missing
+  // in an Orca pane on Windows (2026-11-04): the nonce sat unsubmitted in the
+  // `read`, nothing woke, and the next wake appended to it.
+  await adapter.sendInput(t.blockId, '\x15' + nonce + '\r')
 
   // -- 1. did the placeholder take the keypress? --
   let took = false
+  let nudged = false
   while (Date.now() < started + 20_000) {
     await sleep(400)
     view.scrollback(t.blockId, 5)
     if (seen() || launched()) { took = true; break }
+    // Still waiting after 8s: one more Enter. If the line was lost, an empty
+    // line wakes the `read` all the same (launched() is the evidence then); if
+    // it is merely slow, the Enter lands in a starting Claude's empty box,
+    // where it does nothing.
+    if (!nudged && Date.now() - started > 8000) { nudged = true; await adapter.sendInput(t.blockId, '\r') }
   }
   if (!took) {
     const canTell = launched() !== undefined

@@ -38,7 +38,7 @@ export const newCommand = define({
     model: { type: 'string', short: 'm', description: 'Override the model name (passed as --model to Claude or -m to Codex). Useful with --backend ollama-local.' },
     color: { type: 'string', short: 'c', description: `Tab colour: ${TAB_COLOR_NAMES.join(', ')} or a hex value like "#0275d8". Defaults to the backend preset's \`color\`, else \`[defaults] color\`.` },
     engine: { type: 'string', short: 'e', description: 'Engine: claude, codex, opencode, opencode2, pi, omp, hermes or grok. Defaults to the calling agent, else Claude; an explicit --backend selects Claude. --resume uses that engine’s session ID; Codex --model passes -m.' },
-    background: { type: 'boolean', short: 'B', description: 'Keep the tab you ran this from in front; the new tab opens and starts behind it. Default from `[defaults] background` in the config. Needs Tabby plugin 0.2.1+ (`tab-focus`).' },
+    background: { type: 'boolean', short: 'B', description: 'Keep the tab you ran this from in front; the new tab opens and starts behind it. Default from `[defaults] background` in the config. Needs Tabby plugin 0.2.1+ (`tab-focus`) or Orca.' },
     foreground: { type: 'boolean', description: 'Switch to the new tab (the default), overriding `[defaults] background`.' },
     suspended: { type: 'boolean', short: 's', description: 'Open the tab SUSPENDED (needs --resume): named and holding the session, but running a placeholder instead of its agent until woken by Enter, `cctabs resume`/`wake`, or `cctabs send`.' },
   },

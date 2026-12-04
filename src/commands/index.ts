@@ -29,7 +29,7 @@ import { exportCommand } from './export-cmd.js'
 import { importCommand } from './import-cmd.js'
 import { profileCopyCommand } from './profile-copy.js'
 import { sortCommand } from './sort.js'
-import { restartTabbyCommand, prepareRebootCommand, restartTabbyWorkerCommand } from './restart-tabby.js'
+import { restartAppCommand, restartTabbyCommand, prepareRebootCommand, restartAppWorkerCommand, restartTabbyWorkerCommand } from './restart-tabby.js'
 import { suspendCommand, wakeCommand } from './suspend.js'
 import { accountCommand } from './account.js'
 
@@ -99,8 +99,10 @@ const subCommands = new Map([
   ['restore', restoreCommand],
   ['manifest', manifestCommand],
   ['restart', restartCommand],
+  ['restart-app', restartAppCommand],
   ['restart-tabby', restartTabbyCommand],
   ['prepare-reboot', prepareRebootCommand],
+  ['restart-app-worker', restartAppWorkerCommand],
   ['restart-tabby-worker', restartTabbyWorkerCommand],
   ['backends', backendsCommand],
   ['account', accountCommand],

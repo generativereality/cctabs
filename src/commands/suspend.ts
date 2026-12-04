@@ -74,7 +74,7 @@ export const suspendCommand = define({
         claudePid = byId[0]
       }
       if (claudePid === undefined && (row.status === 'idle' || row.status === 'active' || row.claude_pid !== undefined)) {
-        fail('Claude is running here but cannot be tied to a process exactly (update the Tabby plugin for `stable-pid`), so it is left alone')
+        fail('Claude is running here but cannot be tied to a process exactly (on Tabby, update its plugin for `stable-pid`), so it is left alone')
         continue
       }
       if (claudePid === undefined && row.status === 'unreadable') {
@@ -97,7 +97,7 @@ export const suspendCommand = define({
           claudePid,
           suspendedColor,
         })
-        consola.success(`⏸ "${row.name}" suspended [${tabId.slice(0, 8)}] — session ${row.session_id.slice(0, 8)}…${recreated ? ' (its tab closed with Claude, so a new one was opened)' : ''}`)
+        consola.success(`⏸ "${row.name}" suspended [${tabId.slice(0, 8)}] — session ${row.session_id.slice(0, 8)}…${recreated ? ' (in a new tab under the same name)' : ''}`)
       } catch (err) {
         fail((err as Error).message)
       }

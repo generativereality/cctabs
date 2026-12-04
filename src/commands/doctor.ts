@@ -1,8 +1,9 @@
 import { launchEngine } from '../core/engine.js'
 import { spawnSync } from 'child_process'
-import { readPending } from '../core/fleet-state.js'
+import { readPending, pendingReasonText } from '../core/fleet-state.js'
 import { define } from 'gunshi'
 import { detectTerminal, resolveTerminal, type KnownTerminal } from '../core/terminal.js'
+import { orcaRuntimeResponds, orcaBinPath } from '../core/orca.js'
 import { manualInstallSnippet } from '../core/tabby-plugin-dir.js'
 import { resolveTabShell, findGitBash } from '../core/shell.js'
 import { win32 as pathWin32, join } from 'path'
@@ -39,7 +40,7 @@ function printResult (r: CheckResult): void {
 // ---------------------------------------------------------------------------
 
 function checkTerminal (terminal: KnownTerminal, note?: string): CheckResult {
-  if (terminal === 'tabby') {
+  if (terminal === 'tabby' || terminal === 'orca') {
     return { name: 'Terminal', status: 'ok', detail: note ? `${terminal} (${note})` : terminal }
   }
   if (terminal === 'wave') {
@@ -56,8 +57,23 @@ function checkTerminal (terminal: KnownTerminal, note?: string): CheckResult {
     name: 'Terminal',
     status: 'fail',
     detail: terminal === 'unknown' ? 'unrecognised' : terminal,
-    hint: 'cctabs supports Tabby. Switch to it, or ' +
-      'set CCTABS_TERMINAL=tabby (e.g. over SSH) if the Tabby plugin is running on this host.',
+    hint: 'cctabs supports Tabby and Orca. Switch to one, or ' +
+      'set CCTABS_TERMINAL=tabby|orca (e.g. over SSH) if one is running on this host.',
+  }
+}
+
+/** Orca needs nothing of ours, only its runtime up and its CLI on PATH. */
+function checkOrcaRuntime (): CheckResult {
+  const r = spawnSync(orcaBinPath(), ['status', '--json'], { encoding: 'utf-8', timeout: 10000 })
+  if (r.error) {
+    return { name: 'Orca runtime', status: 'fail', detail: '`orca` is not on PATH', hint: 'Orca keeps its CLI in the app (macOS: /Applications/Orca.app/Contents/Resources/bin; Windows: %LOCALAPPDATA%\\Programs\\orca\\resources\\bin). Point CCTABS_ORCA_BIN at it if Orca is installed elsewhere.' }
+  }
+  try {
+    const st = (JSON.parse(r.stdout) as { result?: { runtime?: { reachable?: boolean; appVersion?: string; state?: string } } }).result?.runtime
+    if (st?.reachable) return { name: 'Orca runtime', status: 'ok', detail: `Orca ${st.appVersion ?? '?'} (${st.state ?? 'ready'})` }
+    return { name: 'Orca runtime', status: 'fail', detail: `not reachable (${st?.state ?? 'unknown'})`, hint: 'Start it with `orca open`.' }
+  } catch {
+    return { name: 'Orca runtime', status: 'fail', detail: 'no answer from `orca status`', hint: 'Start it with `orca open`.' }
   }
 }
 
@@ -87,7 +103,7 @@ function checkPendingRestore (): CheckResult | null {
   return {
     name: 'Saved fleet waiting to be restored',
     status: 'warn',
-    detail: `${p.sessions} session(s), saved ${new Date(p.savedAt).toLocaleString()} before ${p.reason === 'reboot' ? 'a reboot' : 'a Tabby restart'}`,
+    detail: `${p.sessions} session(s), saved ${new Date(p.savedAt).toLocaleString()} before ${pendingReasonText(p.reason)}`,
     hint: 'cctabs restore --pending',
   }
 }
@@ -369,10 +385,10 @@ export const doctorCommand = define({
     const terminal = resolveTerminal()
     const overrideSet = Boolean(process.env.CCTABS_TERMINAL || process.env.CCTABS_BACKEND)
     const terminalNote =
-      overrideSet && terminal === 'tabby'
+      overrideSet && (terminal === 'tabby' || terminal === 'orca')
         ? 'via CCTABS_TERMINAL override'
         : detected === 'unknown' && terminal !== 'unknown'
-          ? 'via plugin probe — TERM_PROGRAM unset (SSH?)'
+          ? `via ${terminal === 'orca' ? '`orca status`' : 'plugin probe'} — TERM_PROGRAM unset (SSH?)`
           : undefined
 
     const shell = resolveTabShell()
@@ -386,6 +402,16 @@ export const doctorCommand = define({
     const results: CheckResult[] = []
 
     results.push(checkTerminal(terminal, terminalNote))
+    // Both answering is a real setup (measured on this repo's own Mac): the
+    // probe order picks Tabby, and that should be visible rather than a surprise.
+    if (detected === 'unknown' && !overrideSet && terminal === 'tabby' && orcaRuntimeResponds()) {
+      results.push({
+        name: 'Terminal choice',
+        status: 'warn',
+        detail: 'Tabby and Orca are both running here; cctabs is driving Tabby',
+        hint: 'To drive Orca instead, set CCTABS_TERMINAL=orca.',
+      })
+    }
 
     // Useful regardless of terminal: every cctabs-spawned tab needs `node` on
     // PATH for the CLI itself and for plugin MCPs that invoke `npx`.
@@ -405,6 +431,9 @@ export const doctorCommand = define({
 
     if (terminal === 'tabby') {
       results.push(checkTabbyPlugin())
+    }
+    if (terminal === 'orca') {
+      results.push(checkOrcaRuntime())
     }
     const pending = checkPendingRestore()
     if (pending) results.push(pending)

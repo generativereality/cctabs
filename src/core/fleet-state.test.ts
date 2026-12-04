@@ -5,6 +5,7 @@ import { join } from 'path'
 import {
   checkCapture, clearPending, restorableEntries, defaultSuspendAge, pendingPath, readPending, stampedManifestPath,
   tabbyLaunchEnv, tabbyLifecycle, tabbyMainPids, tasklistShowsTabby, writePending, type PendingRestore,
+  appMainPids, appLifecycle, appLaunchEnv, tasklistShows, pendingReasonText, winMainProcs,
 } from './fleet-state.js'
 
 describe('checkCapture', () => {
@@ -131,4 +132,52 @@ it('restart-tabby and prepare-reboot saves keep resumable Codex entries only', (
   const entries = [{ name: 'cx', engine: 'codex', session_id: 'id', dir: '/scratch' }, { name: 'unresolved-cx', engine: 'codex', dir: '/scratch' }]
   const saved = restorableEntries(entries)
   expect(saved).toEqual([entries[0]])
+})
+
+describe('the Orca app (restart-app)', () => {
+  const rows = (cmds: string[]) => cmds.map((command, i) => ({ pid: 100 + i, ppid: 1, command }))
+  it('finds Orca\'s main process, not its helpers or its terminal daemon', () => {
+    const r = rows([
+      '/Applications/Orca.app/Contents/MacOS/Orca',
+      '/Applications/Orca.app/Contents/Frameworks/Orca Helper (Renderer).app/Contents/MacOS/Orca Helper (Renderer) --type=renderer',
+      '/Users/u/Library/Application Support/orca/daemon-host/macos/terminal-host-ab/app.noindex/Orca Terminal Host.app/Contents/MacOS/Orca Terminal Host',
+    ])
+    expect(appMainPids('orca', r, 'darwin')).toEqual([100])
+  })
+  it('quits and reopens by app name on macOS, by image on Windows', () => {
+    expect(appLifecycle('orca', 'darwin')).toEqual({ quit: ['osascript', '-e', 'tell application "Orca" to quit'], open: ['open', '-a', 'Orca'] })
+    expect(appLifecycle('orca', 'win32', 'C:\\Orca\\Orca.exe')).toEqual({ quit: ['taskkill', '/IM', 'Orca.exe'], open: ['C:\\Orca\\Orca.exe'] })
+    expect(tasklistShows('orca', '\r\nOrca.exe                    12345 Console                    1    210,000 K\r\n')).toBe(true)
+    expect(tasklistShows('orca', '\r\nTabby.exe                   12345 Console                    1    210,000 K\r\n')).toBe(false)
+  })
+  it('keeps the pane identity Orca exported out of the relaunched Orca (non-macOS)', () => {
+    const env = appLaunchEnv('orca', { PATH: 'p', SystemRoot: 'C:\\Windows', ORCA_TERMINAL_HANDLE: 'term_x', ORCA_AGENT_HOOK_TOKEN: 't', CLAUDECODE: '1' }, 'win32')
+    expect(env).toEqual({ PATH: 'p', SystemRoot: 'C:\\Windows' })
+    // Tabby's launch env is unchanged by the Orca rule.
+    expect(appLaunchEnv('tabby', { PATH: 'p', ORCA_TERMINAL_HANDLE: 'x' }, 'win32')).toEqual({ PATH: 'p', ORCA_TERMINAL_HANDLE: 'x' })
+  })
+  it('names the pending reason per app', () => {
+    expect(pendingReasonText('orca-restart')).toBe('an Orca restart')
+    expect(pendingReasonText('tabby-restart')).toBe('a Tabby restart')
+    expect(pendingReasonText('reboot')).toBe('a reboot')
+  })
+})
+
+describe('winMainProcs', () => {
+  it('keeps Orca\'s app process and drops its terminal daemon and helpers', () => {
+    const rows = [
+      { pid: 1, path: 'C:\\Users\\dev\\AppData\\Local\\Programs\\orca\\Orca.exe', command: '"C:\\Users\\dev\\AppData\\Local\\Programs\\orca\\Orca.exe"' },
+      { pid: 2, path: 'C:\\Users\\dev\\AppData\\Local\\Orca\\daemon-host-profiles\\7f47\\1.4.248\\build-fd\\Orca.exe', command: 'Orca.exe --max-semi-space-size=1' },
+      { pid: 3, path: 'C:\\Users\\dev\\AppData\\Local\\Programs\\orca\\Orca.exe', command: 'Orca.exe --type=renderer' },
+    ]
+    expect(winMainProcs(rows).map((r) => r.pid)).toEqual([1])
+  })
+  it('drops a Node-mode child of the app, which has no helper flag (measured: parcel-watcher)', () => {
+    const app = 'C:\\Users\\dev\\AppData\\Local\\Programs\\orca\\Orca.exe'
+    const rows = [
+      { pid: 8488, ppid: 6016, path: app, command: `"${app}"` },
+      { pid: 3772, ppid: 8488, path: app, command: `${app} C:\\...\\parcel-watcher-process-entry.js` },
+    ]
+    expect(winMainProcs(rows).map((r) => r.pid)).toEqual([8488])
+  })
 })

@@ -14,6 +14,7 @@ import { resetTitleIndexCache, resolveTabSession } from '../core/session.js'
 import { locateTranscriptFile, readUserMessages } from '../core/transcript.js'
 import { parseSendArgv, enterDisabledByValue } from '../core/send-argv.js'
 import { waitOutDraft, draftPreview, submitAndConfirm, clearOwnText, DRAFT_WAIT_SECONDS } from '../core/draft-guard.js'
+import type { PromptDelivery } from '../core/adapter.js'
 import { readProcessTable } from '../core/claude-procs.js'
 import { liveTabSession, procTabsOf } from '../core/tab-session.js'
 import { reviveDormant, suspendedTabsIn, wakeSuspendedTab, reportWake, type WakeTarget } from '../core/suspend-ops.js'
@@ -290,7 +291,28 @@ export const sendCommand = define({
     let confirmed = false
     let unchecked = skipConfirm
     let detail = 'not checked (--no-confirm)'
-    if (rawText.length > 0) {
+
+    // The backend's own delivery, when it has one for this tab (Orca, for a pane
+    // it knows runs an agent): it bracket-pastes the text and reports whether
+    // the turn started, which is the question the fingerprint loop below and
+    // submitAndConfirm only answer indirectly. `null` means it typed nothing
+    // and the keystroke path runs as before.
+    let native: PromptDelivery | null = null
+    if (rawText.length > 0 && sendEnter && !skipConfirm && adapter.submitPrompt) {
+      native = await adapter.submitPrompt(blockId, rawText)
+      if (native && !native.accepted) {
+        adapter.closeSocket()
+        consola.error(`NOT SENT to ${who}: ${native.detail}`)
+        process.exit(1)
+      }
+      if (native) {
+        confirmed = native.observed && native.submitted
+        unchecked = !native.observed
+        detail = native.detail
+      }
+    }
+
+    if (rawText.length > 0 && !native) {
       if (skipConfirm) {
         await adapter.sendInput(blockId, rawText)
       } else {
@@ -324,7 +346,14 @@ export const sendCommand = define({
     // that typed its text, lost its Enter and printed ✔ is how one tab's
     // message came to block another tab's input box for hours (2026-10-17).
     let submitUnchecked = false
-    if (sendEnter) {
+    if (native && native.observed && !native.submitted) {
+      // Accepted, watched, and no turn started within the wait: the text may be
+      // sitting in the box. Say so rather than print a success.
+      adapter.closeSocket()
+      consola.error(`${who}: the text was accepted but Orca saw no turn start (${native.detail}). Check the tab before re-sending — it may be in the input box.`)
+      process.exit(1)
+    }
+    if (sendEnter && !native) {
       // 350ms, not 200: Codex swallows an Enter that follows the text by less
       // than ~300ms (measured by codex-support, 2026-10-15). Claude is unaffected.
       if (rawText.length > 0) await new Promise((r) => setTimeout(r, 350))
@@ -390,6 +419,8 @@ export const sendCommand = define({
       consola.info(`Sent to ${blockId.slice(0, 8)} (submit unconfirmed — the input box could not be read after Enter): ${label}`)
     } else if (!confirmed) {
       consola.warn(`Sent to ${blockId.slice(0, 8)} — arrived, but completeness UNVERIFIED: ${detail}. ${label}`)
+    } else if (native) {
+      consola.success(`Sent to ${blockId.slice(0, 8)} (${native.detail}): ${label}`)
     } else {
       consola.success(`Sent to ${blockId.slice(0, 8)}: ${label}`)
     }

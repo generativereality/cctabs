@@ -6,6 +6,7 @@ import {
   printWaveWithdrawnError,
 } from './terminal.js'
 import { TabbyAdapter } from './tabby.js'
+import { OrcaAdapter } from './orca.js'
 import type { TabMatchOptions } from './tab-match.js'
 
 /**
@@ -17,6 +18,18 @@ import type { TabMatchOptions } from './tab-match.js'
  * shape it speaks is now baked into the commands layer). Each Tabby tab maps
  * to a single Block with view='term'.
  */
+/** What a backend-native prompt delivery (see `submitPrompt`) observed. */
+export interface PromptDelivery {
+  /** The backend took the input. False means nothing usable was typed. */
+  accepted: boolean
+  /** The agent started (or queued) a turn for it: the prompt was submitted. */
+  submitted: boolean
+  /** The backend could watch for submission at all; when false, `submitted` is a guess. */
+  observed: boolean
+  /** One line for messages: the stages the backend reported, and any warning. */
+  detail: string
+}
+
 export interface TerminalAdapter {
   // -- bulk reads / lifecycle --
   getAllData(): Promise<AllData>
@@ -121,6 +134,18 @@ export interface TerminalAdapter {
    */
   screenText?(blockId: string): Promise<string | null>
 
+  /**
+   * Deliver `text` as a submitted prompt through the backend's own agent-aware
+   * path, which knows the agent in the tab and reports whether the turn started
+   * (Orca's `terminal send --enter`). Replaces cctabs' paste-fingerprint and
+   * Enter-retry loop when present.
+   *
+   * Returns `null` when the backend cannot do this for this tab — it does not
+   * recognise an agent there (a shell, an agent it has no provider for) —
+   * BEFORE anything is typed, so the caller can fall back to keystrokes.
+   */
+  submitPrompt?(blockId: string, text: string, opts?: { waitSec?: number }): Promise<PromptDelivery | null>
+
   // -- query helpers (pure data manipulation) --
   resolveTab(
     query: string,
@@ -153,7 +178,10 @@ export interface TerminalAdapter {
  * `requireAdapter()` and its self-documenting exit.
  */
 export function optionalAdapter(): TerminalAdapter | null {
-  return resolveTerminal() === 'tabby' ? new TabbyAdapter() : null
+  const terminal = resolveTerminal()
+  if (terminal === 'tabby') return new TabbyAdapter()
+  if (terminal === 'orca') return new OrcaAdapter()
+  return null
 }
 
 /** Returns the adapter that matches the running terminal. Exits with a clear
@@ -165,6 +193,9 @@ export function requireAdapter(): TerminalAdapter {
   const terminal = resolveTerminal()
   if (terminal === 'tabby') {
     return new TabbyAdapter()
+  }
+  if (terminal === 'orca') {
+    return new OrcaAdapter()
   }
   if (terminal === 'wave') {
     printWaveWithdrawnError()

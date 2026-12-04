@@ -1,10 +1,12 @@
 // Terminal detection and unsupported-terminal messaging
 
 import { spawnSync } from 'child_process'
+import { orcaRuntimeResponds } from './orca.js'
 
 export type KnownTerminal =
   | 'wave'
   | 'tabby'
+  | 'orca'
   | 'iterm2'
   | 'ghostty'
   | 'warp'
@@ -34,6 +36,10 @@ export function detectTerminal(): KnownTerminal {
   // when Tabby was launched from a Wave session (`open -a Tabby`), and we
   // want the *current* terminal to win.
   if (prog === 'Tabby') return 'tabby'
+  // Orca exports TERM_PROGRAM=Orca into every pane. Checked right after Tabby
+  // and before Wave for the same reason: the terminal we are in wins over
+  // variables leaked from one we were launched from.
+  if (prog === 'Orca') return 'orca'
 
   // Wave is still *detected* even though its adapter was removed in 0.5.0 —
   // recognising it is what lets requireAdapter() explain that support was
@@ -55,6 +61,7 @@ export function detectTerminal(): KnownTerminal {
 const ALL_TERMINALS: readonly KnownTerminal[] = [
   'wave',
   'tabby',
+  'orca',
   'iterm2',
   'ghostty',
   'warp',
@@ -85,7 +92,10 @@ function isKnownTerminal(v: string): v is KnownTerminal {
 export function resolveTerminal(): KnownTerminal {
   const t = detectTerminal()
   if (t !== 'unknown') return t
-  return tabbyPluginResponds() ? 'tabby' : 'unknown'
+  if (tabbyPluginResponds()) return 'tabby'
+  // Orca next: an SSH session into a Mac running Orca has no TERM_PROGRAM
+  // either, and its runtime answers `orca status` locally.
+  return orcaRuntimeResponds() ? 'orca' : 'unknown'
 }
 
 /** True if the Tabby cctabs plugin answers /api/health with {ok:true}. */
@@ -108,6 +118,7 @@ export function tabbyPluginResponds(): boolean {
 const TERMINAL_NAMES: Record<KnownTerminal, string> = {
   wave: 'Wave Terminal',
   tabby: 'Tabby',
+  orca: 'Orca',
   iterm2: 'iTerm2',
   ghostty: 'Ghostty',
   warp: 'Warp',
@@ -125,12 +136,13 @@ export function printUnsupportedTerminalError(terminal: KnownTerminal): void {
 
   const lines: string[] = [
     '',
-    `  cctabs requires Tabby.`,
+    `  cctabs requires Tabby or Orca.`,
     `  You appear to be running in: ${name}`,
     '',
-    `  Option 1 — Switch to Tabby (the supported terminal):`,
-    `    brew install --cask tabby`,
-    `    cctabs install-tabby-plugin   # run this from inside a Tabby tab`,
+    `  Option 1 — Switch to a supported terminal:`,
+    `    Tabby: brew install --cask tabby`,
+    `           cctabs install-tabby-plugin   # run this from inside a Tabby tab`,
+    `    Orca:  https://onorca.dev — nothing to install on the cctabs side`,
     `    https://cctabs.com/guide/getting-started`,
     '',
     `  Option 2 — Add ${name} support (one adapter file, PRs welcome):`,

@@ -47,7 +47,7 @@ If multiple rollouts fit, or another tab could own the same rollout, it leaves t
 it never picks the newest conversation by guesswork. Windows discovery reads full command lines and creation times through CIM; fresh Windows
 launches use the owning tab’s cwd when the process table cannot report one.
 
-`manifest` carries the engine, id and cwd through `restore`, `restart-tabby` and `prepare-reboot`.
+`manifest` carries the engine, id and cwd through `restore`, `restart-app` and `prepare-reboot`.
 As with Claude, only tabs with a resolved session are saved for a terminal restart. Restore
 launches `codex resume <id>` through the Codex opener. Use a saved manifest after a terminal
 restart: an empty recovered shell cannot reveal which Codex conversation used to run there.

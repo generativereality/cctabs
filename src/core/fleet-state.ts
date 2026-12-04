@@ -25,7 +25,12 @@ export function fleetDir(env: Record<string, string | undefined> = process.env):
   return env.CCTABS_FLEET_DIR || join(homedir(), '.config', 'cctabs', 'fleet')
 }
 
-export type PendingReason = 'tabby-restart' | 'reboot'
+export type PendingReason = 'tabby-restart' | 'orca-restart' | 'reboot'
+
+/** "a reboot" / "a Tabby restart" / "an Orca restart", for messages. */
+export function pendingReasonText(reason: PendingReason): string {
+  return reason === 'reboot' ? 'a reboot' : reason === 'orca-restart' ? 'an Orca restart' : 'a Tabby restart'
+}
 
 export interface PendingRestore {
   /** Absolute path of the saved manifest. */
@@ -130,62 +135,143 @@ export function defaultSuspendAge(sessions: number): string | undefined {
   return sessions > 30 ? '3d' : undefined
 }
 
-// ---- Tabby the process ----
+// ---- the terminal app as a process (Tabby, Orca) ----
 
 export type Platform = 'darwin' | 'linux' | 'win32'
 
+/** A terminal app `restart-app` can quit and reopen. */
+export type RestartableApp = 'tabby' | 'orca'
+
+/** What differs between the apps, per platform. Pure data. */
+interface AppSpec {
+  /** For messages, and the AppleScript application name on macOS. */
+  label: string
+  /** The main binary inside the macOS bundle: `<label>.app/Contents/MacOS/<this>`. */
+  macBinary: string
+  /** The image name `tasklist` shows on Windows. */
+  winImage: string
+  /** The first argv word on Linux. */
+  linuxBinary: string
+  /**
+   * Environment prefixes the app exports into its own terminals. They must not
+   * reach the relaunched app: started from inside one of its own panes it
+   * would inherit that pane's identity (Orca: `ORCA_TERMINAL_HANDLE`, its
+   * agent-hook token) and hand it to every new tab.
+   */
+  ownEnv: RegExp | null
+}
+
+const APPS: Record<RestartableApp, AppSpec> = {
+  tabby: { label: 'Tabby', macBinary: 'Tabby', winImage: 'Tabby.exe', linuxBinary: 'tabby', ownEnv: null },
+  // Measured on macOS 2026-11-04: `/Applications/Orca.app/Contents/MacOS/Orca`
+  // with its helpers under `--type=`, and terminals in a separate
+  // `Orca Terminal Host` daemon. The Windows image is checked in the guest.
+  orca: { label: 'Orca', macBinary: 'Orca', winImage: 'Orca.exe', linuxBinary: 'orca-ide', ownEnv: /^ORCA_/ },
+}
+
+export function appLabel(app: RestartableApp): string {
+  return APPS[app].label
+}
+
 /**
- * Pids of Tabby's MAIN process in a `ps` table. Pure.
+ * Pids of the app's MAIN process in a `ps` table. Pure.
  *
  * Not "anything named Tabby": macOS helpers live at `…/Tabby Helper.app/…`, so
  * a first-word match finds them too, and Linux Electron helpers are the same
- * binary run with `--type=…`.
+ * binary run with `--type=…`. The same holds for Orca, which is also Electron;
+ * its `Orca Terminal Host` daemon lives elsewhere and is not the app.
  */
-export function tabbyMainPids(rows: ProcRow[], platform: Platform): number[] {
+export function appMainPids(app: RestartableApp, rows: ProcRow[], platform: Platform): number[] {
+  const a = APPS[app]
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const mac = new RegExp(`(^|/)${esc(a.label)}\\.app/Contents/MacOS/${esc(a.macBinary)}(\\s|$)`)
+  const other = new RegExp(`(^|[/\\\\])${esc(a.linuxBinary)}(\\.exe)?(\\s|$)`, 'i')
   return rows
     .filter((r) =>
       platform === 'darwin'
-        ? /(^|\/)Tabby\.app\/Contents\/MacOS\/Tabby(\s|$)/.test(r.command) && !/--type=/.test(r.command)
-        : /(^|\/)tabby(\s|$)/i.test(r.command.split(/\s+/, 1)[0] ?? '') && !/--type=/.test(r.command),
+        ? mac.test(r.command) && !/--type=/.test(r.command)
+        : other.test(r.command.split(/\s+/, 1)[0] ?? '') && !/--type=/.test(r.command),
     )
     .map((r) => r.pid)
 }
 
-/** Does `tasklist /FI "IMAGENAME eq Tabby.exe" /NH` show it running? Pure. */
-export function tasklistShowsTabby(stdout: string): boolean {
-  return /^\s*Tabby\.exe\s/im.test(stdout)
+export function tabbyMainPids(rows: ProcRow[], platform: Platform): number[] {
+  return appMainPids('tabby', rows, platform)
 }
 
-/** How to quit and reopen Tabby on a platform. `exePath` is Windows' (and Linux's) way back. */
-export function tabbyLifecycle(platform: Platform, exePath?: string): { quit: string[]; open: string[] } {
+/** Does `tasklist /FI "IMAGENAME eq <image>" /NH` show the app running? Pure. */
+export function tasklistShows(app: RestartableApp, stdout: string): boolean {
+  const image = APPS[app].winImage.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`^\\s*${image}\\s`, 'im').test(stdout)
+}
+
+export function tasklistShowsTabby(stdout: string): boolean {
+  return tasklistShows('tabby', stdout)
+}
+
+export function appWinImage(app: RestartableApp): string {
+  return APPS[app].winImage
+}
+
+/**
+ * The app's MAIN process among Windows processes of its image name. Pure.
+ *
+ * An image name is not enough for Orca: its terminal daemon is also `Orca.exe`,
+ * run from `%LOCALAPPDATA%\Orca\daemon-host-profiles\…` (measured 2026-11-04),
+ * and on macOS the daemon outlives the app — so "any Orca.exe" would read as
+ * "still running" for ever, and killing by image would take the daemon too.
+ * The main process is the one NOT under a daemon-host folder, without
+ * Electron's `--type=` helper flag, and not started by another process of the
+ * same image — Orca also runs `Orca.exe <…>\parcel-watcher-process-entry.js`
+ * as a Node-mode child, which has neither marker and no window to close.
+ */
+export function winMainProcs(rows: Array<{ pid: number; ppid?: number; path?: string; command?: string }>): Array<{ pid: number; path?: string }> {
+  const pids = new Set(rows.map((r) => r.pid))
+  return rows.filter((r) =>
+    !/[\\/]daemon-host[^\\/]*[\\/]/i.test(r.path ?? '') &&
+    !/--type=/.test(r.command ?? '') &&
+    !(r.ppid !== undefined && pids.has(r.ppid)))
+}
+
+/** How to quit and reopen the app on a platform. `exePath` is Windows' (and Linux's) way back. */
+export function appLifecycle(app: RestartableApp, platform: Platform, exePath?: string): { quit: string[]; open: string[] } {
+  const a = APPS[app]
   if (platform === 'darwin') {
     return {
-      // A normal quit, the same as Cmd+Q: Tabby saves its state and closes cleanly.
-      quit: ['osascript', '-e', 'tell application "Tabby" to quit'],
-      open: ['open', '-a', 'Tabby'],
+      // A normal quit, the same as Cmd+Q: the app saves its state and closes cleanly.
+      quit: ['osascript', '-e', `tell application "${a.label}" to quit`],
+      open: ['open', '-a', a.label],
     }
   }
   if (platform === 'win32') {
     // No /F: ask the window to close, like clicking the X, rather than kill it.
-    return { quit: ['taskkill', '/IM', 'Tabby.exe'], open: [exePath ?? 'Tabby.exe'] }
+    return { quit: ['taskkill', '/IM', a.winImage], open: [exePath ?? a.winImage] }
   }
-  return { quit: ['pkill', '-TERM', '-x', 'tabby'], open: [exePath ?? 'tabby'] }
+  return { quit: ['pkill', '-TERM', '-x', a.linuxBinary], open: [exePath ?? a.linuxBinary] }
+}
+
+export function tabbyLifecycle(platform: Platform, exePath?: string): { quit: string[]; open: string[] } {
+  return appLifecycle('tabby', platform, exePath)
 }
 
 /**
- * Bring this user's Tabby to the front (macOS). `open -a Tabby` from the
- * detached restart worker does not: in take 2 of the demo (2026-10-26) the
- * reopened window came up behind another app's. Best effort, never fatal.
+ * Bring the app to the front (macOS). `open -a Tabby` from the detached
+ * restart worker does not: in take 2 of the demo (2026-10-26) the reopened
+ * window came up behind another app's. Best effort, never fatal.
  */
-export function bringTabbyToFront(platform: Platform): void {
+export function bringAppToFront(app: RestartableApp, platform: Platform): void {
   if (platform !== 'darwin') return
-  try { spawnSync('osascript', ['-e', 'tell application "Tabby" to activate'], { stdio: 'ignore', timeout: 5000 }) } catch { /* best effort */ }
+  try { spawnSync('osascript', ['-e', `tell application "${APPS[app].label}" to activate`], { stdio: 'ignore', timeout: 5000 }) } catch { /* best effort */ }
+}
+
+export function bringTabbyToFront(platform: Platform): void {
+  bringAppToFront('tabby', platform)
 }
 
 /**
- * The environment to start Tabby with. Pure.
+ * The environment to start the app with. Pure.
  *
- * Never the caller's own. `restart-tabby` runs inside a Claude, and Claude
+ * Never the caller's own. `restart-app` runs inside a Claude, and Claude
  * Code gives the processes its tools run CLAUDECODE, CLAUDE_CODE_SESSION_ID,
  * its Remote Control session, a messaging socket and CLAUDE_CODE_CHILD_SESSION=1.
  * `open -a Tabby` passed all of that to the new Tabby (measured 2026-10-15,
@@ -198,9 +284,9 @@ export function bringTabbyToFront(platform: Platform): void {
  * macOS gets what the Dock would give it: a short allowlist. Elsewhere,
  * where an allowlist would drop what the platform needs (SystemRoot on
  * Windows, DISPLAY and friends on Linux), Claude's and cctabs' own variables
- * are removed instead.
+ * are removed instead, plus the app's own (see AppSpec.ownEnv).
  */
-export function tabbyLaunchEnv(env: Record<string, string | undefined>, platform: Platform): Record<string, string> {
+export function appLaunchEnv(app: RestartableApp, env: Record<string, string | undefined>, platform: Platform): Record<string, string> {
   const out: Record<string, string> = {}
   if (platform === 'darwin') {
     for (const k of ['HOME', 'USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'PATH', 'LANG', 'LC_ALL', 'LC_CTYPE', 'SSH_AUTH_SOCK', '__CF_USER_TEXT_ENCODING']) {
@@ -209,9 +295,14 @@ export function tabbyLaunchEnv(env: Record<string, string | undefined>, platform
     }
     return out
   }
+  const own = APPS[app].ownEnv
   for (const [k, v] of Object.entries(env)) {
-    if (v === undefined || /^(CLAUDE|ANTHROPIC_|CCTABS_)/i.test(k)) continue
+    if (v === undefined || /^(CLAUDE|ANTHROPIC_|CCTABS_)/i.test(k) || (own && own.test(k))) continue
     out[k] = v
   }
   return out
+}
+
+export function tabbyLaunchEnv(env: Record<string, string | undefined>, platform: Platform): Record<string, string> {
+  return appLaunchEnv('tabby', env, platform)
 }

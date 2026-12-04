@@ -134,3 +134,28 @@ The guest may apply pending Windows updates and reboot before console login. A "
 screen still needs to finish; wait for it, then log in and provision. Shut down and restore the
 disk snapshot plus matching EFI even after a failed harness run. Do not infer a pass from CLI
 exit status alone: require the JSON session ID, assistant messages, and final result report.
+
+
+## Orca (2026-11-04)
+
+`orca-setup.ps1` (cctabs to `C:\tools\cctabs`, Orca's NSIS installer with `/S`), `orca-start.ps1`
+(starts Orca in session 1 through a scheduled task it deletes again, then waits for
+`orca status`), and `orca-smoke.ps1`, which drives the command set from the SSH session with
+`CCTABS_TERMINAL=orca` and writes one line per step to `smoke.txt`. Orca's runtime answers the SSH
+session, so only `whoami` and `restart-app` have to run inside a pane. For those, open one with
+`orca terminal create --shell git-bash --command "<cctabs …> > <file> 2>&1"` and read the file.
+
+Stage `orca-windows-setup.exe` from the GitHub release (`gh release download -R stablyai/orca`) and
+cctabs as above. The rig's `cctabs.cmd` shim is not runnable from Git Bash, so also put an
+extensionless `sh` shim at `C:\tools\bin\cctabs` (`exec node …\dist\index.js "$@"`), which
+`npm i -g` would have written. Run `path.ps1` and restart Orca afterwards: panes take PATH from
+Orca's own start.
+
+A fresh Orca shows a five-step onboarding modal that holds a scripted quit. Finish it with
+`sendkey ctrl-ret` five times, then `esc` for "Add a project". The one-time Claude
+Bypass-Permissions question still needs answering once per guest (Down, Enter).
+
+What was found, and why each branch in `src/core/orca.ts` exists, is in `CLAUDE.md` under the
+Orca adapter. Validated 2026-11-04 on Windows 11 ARM64, Orca 1.4.248, Node 22.23.3, Claude Code
+2.1.318: the 15 steps of `orca-smoke.ps1`, `restore --pending`, and `restart-app` with running
+and with suspended fleets.

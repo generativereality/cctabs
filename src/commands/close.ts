@@ -1,5 +1,6 @@
 import { define } from 'gunshi'
 import { consola } from 'consola'
+import { waitForTabExit } from '../core/tab-exit.js'
 import { requireAdapter } from '../core/adapter.js'
 import { readProcessTable } from '../core/claude-procs.js'
 import { removeRecord } from '../core/suspend.js'
@@ -28,9 +29,16 @@ export const closeCommand = define({
     // Closing a suspended tab is putting that session down, not moving it:
     // forget it, or a later tab that happens to take the name would inherit it.
     const susp = suspendedTabsIn(adapter, { tabsById, tabNames }, readProcessTable()).get(tabId)
-    for (const b of tabsById.get(tabId) ?? []) adapter.deleteBlock(b.blockid)
+    const blocks = tabsById.get(tabId) ?? []
+    for (const b of blocks) adapter.deleteBlock(b.blockid)
     if (susp?.record.sessionId) removeRecord(susp.record.sessionId)
+    // The close request returning is not the tab being gone: Orca answers at
+    // once and drops the pane ~1.5s later (measured), so a `list` right after
+    // still showed it. Wait for the tab and its shell, as fleet commands do.
+    const exit = await waitForTabExit(adapter, tabId, blocks[0]?.shellPid, 10_000)
     adapter.closeSocket()
-    consola.success(`Closed "${name}" [${tabId.slice(0, 8)}]`)
+    if (!exit.tabGone) consola.warn(`Asked to close "${name}" [${tabId.slice(0, 8)}], but it is still in the tab list after 10s.`)
+    else if (!exit.processGone) consola.warn(`Closed "${name}" [${tabId.slice(0, 8)}], but its shell (pid ${blocks[0]?.shellPid}) is still running.`)
+    else consola.success(`Closed "${name}" [${tabId.slice(0, 8)}]`)
   },
 })

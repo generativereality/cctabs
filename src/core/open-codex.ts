@@ -41,7 +41,7 @@ export async function openCodexSession(opts: OpenCodexOptions): Promise<string> 
   if (!existsSync(requestedDir)) throw new Error(`Directory does not exist: ${requestedDir}`)
   const dir = realpathSync.native(requestedDir)
   const adapter = requireAdapter()
-  if (!adapter.openTabDirect) throw new Error('Codex tabs need the Tabby plugin.')
+  if (!adapter.openTabDirect) throw new Error('Codex tabs need a backend that opens a tab with a command (Tabby with its plugin, or Orca).')
 
   const shell = resolveTabShell()
 
