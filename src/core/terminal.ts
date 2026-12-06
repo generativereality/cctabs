@@ -2,11 +2,13 @@
 
 import { spawnSync } from 'child_process'
 import { orcaRuntimeResponds } from './orca.js'
+import { herdrServerResponds } from './herdr.js'
 
 export type KnownTerminal =
   | 'wave'
   | 'tabby'
   | 'orca'
+  | 'herdr'
   | 'iterm2'
   | 'ghostty'
   | 'warp'
@@ -35,11 +37,17 @@ export function detectTerminal(): KnownTerminal {
   // Check Tabby first because WAVETERM_JWT can leak into Tabby child shells
   // when Tabby was launched from a Wave session (`open -a Tabby`), and we
   // want the *current* terminal to win.
+  // Herdr is a multiplexer that runs inside another terminal and sets
+  // TERM_PROGRAM=herdr in its panes: the innermost terminal is the one with
+  // the tabs cctabs drives.
+  if (prog === 'herdr') return 'herdr'
   if (prog === 'Tabby') return 'tabby'
   // Orca exports TERM_PROGRAM=Orca into every pane. Checked right after Tabby
   // and before Wave for the same reason: the terminal we are in wins over
   // variables leaked from one we were launched from.
   if (prog === 'Orca') return 'orca'
+  // A program in a Herdr pane that reset TERM_PROGRAM still has HERDR_ENV.
+  if (process.env.HERDR_ENV === '1') return 'herdr'
 
   // Wave is still *detected* even though its adapter was removed in 0.5.0 —
   // recognising it is what lets requireAdapter() explain that support was
@@ -62,6 +70,7 @@ const ALL_TERMINALS: readonly KnownTerminal[] = [
   'wave',
   'tabby',
   'orca',
+  'herdr',
   'iterm2',
   'ghostty',
   'warp',
@@ -95,7 +104,10 @@ export function resolveTerminal(): KnownTerminal {
   if (tabbyPluginResponds()) return 'tabby'
   // Orca next: an SSH session into a Mac running Orca has no TERM_PROGRAM
   // either, and its runtime answers `orca status` locally.
-  return orcaRuntimeResponds() ? 'orca' : 'unknown'
+  if (orcaRuntimeResponds()) return 'orca'
+  // Then Herdr: its server answers `herdr workspace list` (the default
+  // session, or the one HERDR_SESSION names).
+  return herdrServerResponds() ? 'herdr' : 'unknown'
 }
 
 /** True if the Tabby cctabs plugin answers /api/health with {ok:true}. */
@@ -119,6 +131,7 @@ const TERMINAL_NAMES: Record<KnownTerminal, string> = {
   wave: 'Wave Terminal',
   tabby: 'Tabby',
   orca: 'Orca',
+  herdr: 'Herdr',
   iterm2: 'iTerm2',
   ghostty: 'Ghostty',
   warp: 'Warp',
@@ -136,13 +149,14 @@ export function printUnsupportedTerminalError(terminal: KnownTerminal): void {
 
   const lines: string[] = [
     '',
-    `  cctabs requires Tabby or Orca.`,
+    `  cctabs requires Tabby, Orca or Herdr.`,
     `  You appear to be running in: ${name}`,
     '',
     `  Option 1 — Switch to a supported terminal:`,
     `    Tabby: brew install --cask tabby`,
     `           cctabs install-tabby-plugin   # run this from inside a Tabby tab`,
     `    Orca:  https://onorca.dev — nothing to install on the cctabs side`,
+    `    Herdr: https://herdr.dev — runs inside the terminal you have; nothing to install on the cctabs side`,
     `    https://cctabs.com/guide/getting-started`,
     '',
     `  Option 2 — Add ${name} support (one adapter file, PRs welcome):`,

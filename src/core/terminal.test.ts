@@ -4,6 +4,9 @@ import { detectTerminal, resolveTerminal } from './terminal.js'
 // Env keys detectTerminal()/resolveTerminal() read. We snapshot + wipe them
 // before each test so the host's real terminal doesn't leak into assertions.
 const ENV_KEYS = [
+  'HERDR_ENV',
+  'HERDR_SESSION',
+  'CCTABS_HERDR_BIN',
   'CCTABS_TERMINAL',
   'CCTABS_BACKEND',
   'TERM_PROGRAM',
@@ -68,6 +71,16 @@ describe('detectTerminal override', () => {
     expect(detectTerminal()).toBe('orca')
   })
 
+  it('detects Herdr from TERM_PROGRAM, ahead of the terminal it runs inside', () => {
+    process.env.TERM_PROGRAM = 'herdr'
+    expect(detectTerminal()).toBe('herdr')
+  })
+
+  it('detects Herdr from HERDR_ENV when a program reset TERM_PROGRAM', () => {
+    process.env.HERDR_ENV = '1'
+    expect(detectTerminal()).toBe('herdr')
+  })
+
   it('returns unknown when nothing identifies the terminal', () => {
     expect(detectTerminal()).toBe('unknown')
   })
@@ -84,6 +97,7 @@ describe('resolveTerminal probe fallback', () => {
   it('stays unknown when unrecognised and no plugin answers', () => {
     process.env.CCTABS_TABBY_PORT = '59999' // nothing listening here
     process.env.CCTABS_ORCA_BIN = '/nonexistent/orca' // and no Orca runtime either
+    process.env.CCTABS_HERDR_BIN = '/nonexistent/herdr' // nor a Herdr server
     try {
       expect(resolveTerminal()).toBe('unknown')
     } finally {

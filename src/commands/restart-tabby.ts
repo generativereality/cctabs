@@ -128,6 +128,13 @@ const RESTART_ARGS = {
 async function runRestartApp(values: { yes?: boolean; 'suspend-older-than'?: string; 'all-running'?: boolean }): Promise<void> {
   const platform = platformOrExit()
   const app = restartableHere()
+  if (!app && detectTerminal() === 'herdr') {
+    // Herdr's server outlives its window: closing the client (ctrl+b q) and
+    // running `herdr` again reattaches with every pane still running, so there
+    // is no app restart to protect tabs from.
+    consola.error('Herdr needs no restart-app: detach with ctrl+b q and run `herdr` again; your panes keep running. To restart its server, use `cctabs prepare-reboot` first.')
+    process.exit(1)
+  }
   if (!app) { consola.error('Run this from inside a Tabby or Orca tab.'); process.exit(1) }
   const label = appLabel(app)
   if (platform === 'win32') consola.warn(`Restarting ${label} on Windows is less tested than on macOS. If ${label} does not come back, start it yourself and run \`cctabs restore --pending\`.`)
@@ -233,7 +240,7 @@ export const prepareRebootCommand = define({
   async run(ctx) {
     platformOrExit()
     const terminal = detectTerminal()
-    if (terminal !== 'tabby' && terminal !== 'orca') { consola.error('Run this from inside a Tabby or Orca tab.'); process.exit(1) }
+    if (terminal !== 'tabby' && terminal !== 'orca' && terminal !== 'herdr') { consola.error('Run this from inside a Tabby, Orca or Herdr tab.'); process.exit(1) }
     await saveAndClose(requireAdapter(), {
       reason: 'reboot',
       yes: !!ctx.values.yes,
@@ -241,7 +248,7 @@ export const prepareRebootCommand = define({
       allRunning: !!ctx.values['all-running'],
       then: 'and leave this one for you.',
     })
-    consola.success(`Ready. Restart the computer now. Afterwards, open ${terminal === 'orca' ? 'Orca' : 'Tabby'} and run: cctabs restore --pending`)
+    consola.success(`Ready. Restart the computer now. Afterwards, open ${terminal === 'orca' ? 'Orca' : terminal === 'herdr' ? 'Herdr' : 'Tabby'} and run: cctabs restore --pending`)
   },
 })
 
