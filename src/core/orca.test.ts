@@ -5,6 +5,8 @@ import {
   deliveryFromReceipt,
   draftFromScreen,
   draftWithOrca,
+  probeVerdict,
+  DRAFT_PROBE,
   enclosingWorkspace,
   pathKey,
   orcaLaunchLine,
@@ -255,5 +257,21 @@ describe('capabilities', () => {
     const caps = await new OrcaAdapter().backendCapabilities()
     expect(caps.includes(CAP_SUSPEND_BY_NEW_TAB)).toBe(process.platform === 'win32')
     expect(CAP_SUSPEND_BY_NEW_TAB).toBe('suspend-by-new-tab')
+  })
+})
+
+describe('probeVerdict', () => {
+  const d = { state: 'draft' as const, text: 'Reply with exactly RW-4' }
+  it('a suggestion: the probe letter replaced it', () => {
+    expect(probeVerdict(d, { state: 'draft', text: DRAFT_PROBE })).toEqual({ state: 'empty', suggestion: d.text })
+  })
+  it('a draft: the letter went on the end', () => {
+    expect(probeVerdict(d, { state: 'draft', text: d.text + DRAFT_PROBE })).toEqual(d)
+  })
+  it('a box that did not change (typed text never renders, Windows) keeps the draft', () => {
+    expect(probeVerdict(d, d)).toEqual(d)
+  })
+  it('an unreadable box keeps the draft', () => {
+    expect(probeVerdict(d, { state: 'unknown', why: 'x' })).toEqual(d)
   })
 })

@@ -9,6 +9,31 @@ const fake = (states: DraftState[]) => {
 const noSleep = async () => {}
 
 describe('waitOutDraft', () => {
+  it('asks confirmDraft once about a still draft, and takes its word that it was a suggestion', async () => {
+    let asked = 0
+    const a = {
+      ...fake([{ state: 'draft', text: 'Reply with exactly RW-4' }]),
+      confirmDraft: async (_b: string, d: { text: string }): Promise<DraftState> => { asked++; return { state: 'empty', suggestion: d.text } },
+    }
+    const r = await waitOutDraft(a, 'b', { sleep: noSleep })
+    expect(r).toMatchObject({ ok: true, waitedMs: 0, state: { state: 'empty', suggestion: 'Reply with exactly RW-4' } })
+    expect(asked).toBe(1)
+  })
+
+  it('does not ask confirmDraft while the box is changing (someone typing), nor twice about the same text', async () => {
+    let asked = 0
+    const a = {
+      ...fake([
+        { state: 'draft', text: 'hel' }, { state: 'draft', text: 'hello' }, // typing: no probe
+        { state: 'draft', text: 'hello' }, { state: 'draft', text: 'hello' }, // still: probe once
+      ]),
+      confirmDraft: async (_b: string, d: { state: 'draft'; text: string }): Promise<DraftState> => { asked++; return d },
+    }
+    const r = await waitOutDraft(a, 'b', { sleep: noSleep, totalMs: 5000 })
+    expect(r).toMatchObject({ ok: false, text: 'hello' })
+    expect(asked).toBe(1)
+  })
+
   it('goes straight through an empty box', async () => {
     const r = await waitOutDraft(fake([{ state: 'empty' }]), 'b', { sleep: noSleep })
     expect(r).toMatchObject({ ok: true, waitedMs: 0 })

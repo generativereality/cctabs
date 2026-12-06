@@ -384,22 +384,35 @@ export function draftFromScreen(rows: string[]): DraftState {
 /**
  * The screen's verdict on the input box, corrected by Orca's own `draft`.
  *
- * ⛔ NOT USED for the draft guard, and kept to say why. On Windows, text typed
- * into Claude's box reaches Claude but never renders on Orca's screen
- * (measured 2026-11-04, Orca 1.4.248: twenty bytes typed, screen still `❯` and
- * empty, then a raw Enter submitted all of it), and Orca's `draft` did report
- * that text — so this looked like the witness the screen cannot be. It is not:
- * the same field later held `Reply with exactly RW-4`, which nobody typed — the
- * next prompt Claude itself suggested after RW-1..3 — and a send then waited
- * 60s on a "draft" and refused. A false block on every suggestion is worse than
- * the case it covers, so `inputDraft` reads the screen alone. The field is
- * still used where only cctabs' OWN text is looked for (screenText), which a
- * suggestion cannot fake.
+ * Text typed into an agent's box does not show on Orca's screen read, on
+ * macOS (measured 2026-12-06, Orca 1.4.247: `draft two` typed, screen `❯` and
+ * empty, `draft` = "draft two", and a later send was appended to it) as on
+ * Windows (2026-11-04, Orca 1.4.248). Orca's `draft` holds it. The same field
+ * also holds Claude's prompt suggestion (`Reply with exactly RW-4`, typed by
+ * nobody), so a `draft` from here is only a candidate: the draft guard asks
+ * OrcaAdapter.confirmDraft before it waits on one. Passive views (`sessions`,
+ * `scrollback`) show it unconfirmed.
  */
 export function draftWithOrca(screen: DraftState, orcaDraft: string | undefined): DraftState {
   const d = orcaDraft?.trim()
   if (screen.state === 'empty' && d) return { state: 'draft', text: d }
   return screen
+}
+
+/** The letter OrcaAdapter.confirmDraft types to test a draft. */
+export const DRAFT_PROBE = 'x'
+
+/**
+ * What the probe showed. Pure. The box read `draft` before the probe letter
+ * and `after` with it: only the letter alone means the text before was not
+ * typed (a prompt suggestion, which typing replaces). Anything else — the
+ * letter on the end, a box that didn't change (Windows, where typed text
+ * never renders on Orca's screen), an unreadable box — keeps the draft, as
+ * the guard did before.
+ */
+export function probeVerdict(draft: Extract<DraftState, { state: 'draft' }>, after: DraftState): DraftState {
+  if (after.state === 'draft' && after.text === DRAFT_PROBE) return { state: 'empty', suggestion: draft.text }
+  return draft
 }
 
 /** Turn a `terminal send --enter` receipt into a PromptDelivery. */
@@ -658,8 +671,11 @@ export class OrcaAdapter implements TerminalAdapter {
     // Orca opens terminals only inside a workspace it knows, so introduce the
     // folder the way its own "Add project" does: the git root if there is one.
     const top = spawnSync('git', ['-C', real, 'rev-parse', '--show-toplevel'], { encoding: 'utf-8' })
-    const root = top.status === 0 && top.stdout.trim() ? realOr(top.stdout.trim()) : real
-    orcaSync('Adding the folder to Orca', ['repo', 'add', '--path', root])
+    const inGit = top.status === 0 && Boolean(top.stdout.trim())
+    const root = inGit ? realOr(top.stdout.trim()) : real
+    // Orca adds a git project by default and refuses a plain folder unless told
+    // `--kind folder` (measured 2026-12-06, Orca 1.4.247).
+    orcaSync('Adding the folder to Orca', ['repo', 'add', '--path', root, '--kind', inGit ? 'git' : 'folder'])
     ws = enclosingWorkspace(real, list())
     if (!ws) throw new OrcaCommandError('Opening an Orca terminal', undefined, `Orca has no workspace containing ${real}, even after adding ${root}`)
     // A project's setup id is its repo id, the part of a workspace id before
@@ -736,11 +752,27 @@ export class OrcaAdapter implements TerminalAdapter {
     try {
       const r = this.read(blockId, { screen: true })
       if (r.source !== 'screen') return { state: 'unknown', why: 'Orca could not render this terminal\'s screen' }
-      // Orca's own `draft` is NOT consulted here (see draftWithOrca).
-      return draftFromScreen(r.tail)
+      // Typed text lives in Orca's own `draft`, not on the screen (see
+      // draftWithOrca); a prompt suggestion lands there too, and the draft
+      // guard tells the two apart with confirmDraft.
+      return draftWithOrca(draftFromScreen(r.tail), r.draft)
     } catch (err) {
       return { state: 'unknown', why: `could not read the screen: ${(err as Error).message}` }
     }
+  }
+
+  /**
+   * Orca's screen has no dimming, so Claude's dim prompt suggestion reads as
+   * typed text. Type one probe letter and look: a suggestion is replaced by
+   * it, a draft keeps its text with the letter on the end. Then Backspace
+   * takes the letter back. See probeVerdict.
+   */
+  async confirmDraft(blockId: string, draft: Extract<DraftState, { state: 'draft' }>): Promise<DraftState> {
+    await this.sendInput(blockId, DRAFT_PROBE)
+    await new Promise((r) => setTimeout(r, 400))
+    const after = await this.inputDraft(blockId)
+    await this.sendInput(blockId, '\x7f')
+    return probeVerdict(draft, after)
   }
 
   async submitPrompt(blockId: string, text: string, opts: { waitSec?: number } = {}): Promise<PromptDelivery | null> {

@@ -128,6 +128,15 @@ export interface TerminalAdapter {
   inputDraft?(blockId: string): Promise<DraftState>
 
   /**
+   * A second look at a `draft` that inputDraft read, for a backend whose
+   * screen can't show dimming and so can't tell Claude's dim prompt
+   * suggestion from typed text (Orca). Only called by the draft guard, just
+   * before cctabs types into the box anyway, so it may touch the box as long
+   * as it leaves it as it found it. Returns the corrected state.
+   */
+  confirmDraft?(blockId: string, draft: Extract<DraftState, { state: 'draft' }>): Promise<DraftState>
+
+  /**
    * The block's visible screen as text, one line per row — the CURRENT render
    * only. `null` when the backend can't show it (no `screen` capability, or a
    * tab whose frontend never attached); callers then fall back to scrollback.
