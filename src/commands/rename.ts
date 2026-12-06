@@ -11,7 +11,7 @@ import { sendTextWithConfirmation } from '../core/open-session.js'
 import { suspendedTabsIn } from '../core/suspend-ops.js'
 import { renameRoute, invalidNameReason, lastCustomTitle } from '../core/rename-plan.js'
 import { tabsNamed, nameClashWarning } from '../core/tab-match.js'
-import { waitOutDraft, draftPreview } from '../core/draft-guard.js'
+import { waitOutDraft, draftPreview, clearOwnText } from '../core/draft-guard.js'
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -92,6 +92,7 @@ export const renameCommand = define({
     // `/rename` is typed into the input box like any send, so it must not land
     // on the end of someone's unsent draft (see core/draft-guard.ts). Checked
     // before anything changes, so a refusal leaves the tab exactly as it was.
+    let boxWasEmpty = false
     if (claude && term) {
       const guard = await waitOutDraft(adapter, term.blockid, {
         onWaiting: (text, totalMs) => consola.info(`"${oldName}" has an unsent draft (${draftPreview(text)}) — waiting up to ${Math.round(totalMs / 1000)}s for it to clear…`),
@@ -101,6 +102,7 @@ export const renameCommand = define({
         consola.error(`Not renamed: "${oldName}" still has an unsent draft in its input box (${draftPreview(guard.text)}), and \`/rename\` would be appended to it. Try again once it is sent or cleared.`)
         process.exit(1)
       }
+      boxWasEmpty = guard.state.state === 'empty'
     }
 
     const clash = nameClashWarning(newName, tabsNamed(newName, tabNames, tabId), tabNames)
@@ -113,14 +115,30 @@ export const renameCommand = define({
       // Typed like a person would. An unsent draft in the input box would be
       // prefixed to it, which the landed-check below can't tell apart — the
       // command is meant for tabs driven from elsewhere, where that is rare.
-      const sent = await sendTextWithConfirmation(adapter, term.blockid, route.text)
-      if (!sent.landed) {
+      // The backend's own agent-aware send first (Orca): it submits the command
+      // and says so. On Windows it is the only route that works — text typed
+      // into Claude's box there never renders, so the landed-check below cannot
+      // see it (measured 2026-11-04), while `/rename` delivered this way ran.
+      const native = adapter.submitPrompt ? await adapter.submitPrompt(term.blockid, route.text, { waitSec: 15 }) : null
+      if (native && !native.accepted) {
         adapter.closeSocket()
-        consola.error(`Relabelled the tab, but \`${route.text}\` did not reach Claude's input box (${sent.detail}). Nothing was submitted; the running session still carries "${oldName}" and will restore under it.`)
+        consola.error(`Relabelled the tab, but \`${route.text}\` was not accepted (${native.detail}). The running session still carries "${oldName}".`)
         process.exit(1)
       }
-      await sleep(200)
-      await adapter.sendInput(term.blockid, '\r')
+      const sent = native ? { landed: true, detail: native.detail } : await sendTextWithConfirmation(adapter, term.blockid, route.text)
+      if (!sent.landed) {
+        // Whatever part of it did arrive must not stay in the box, where every
+        // later send and rename reads it as someone's draft and refuses. Only
+        // when the box was seen empty first: then all of it is ours.
+        const cleared = boxWasEmpty && (await clearOwnText(adapter, term.blockid))
+        adapter.closeSocket()
+        consola.error(`Relabelled the tab, but \`${route.text}\` did not reach Claude's input box (${sent.detail}). Nothing was submitted${cleared ? ' and the box was cleared' : ''}; the running session still carries "${oldName}" and will restore under it.`)
+        process.exit(1)
+      }
+      if (!native) {
+        await sleep(200)
+        await adapter.sendInput(term.blockid, '\r')
+      }
       adapter.closeSocket()
 
       // Claude writes the title as soon as it handles the command — or after

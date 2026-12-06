@@ -21,7 +21,7 @@ export const forkCommand = define({
     name: { type: 'string', short: 'n', description: 'Name for the new tab' },
     model: { type: 'string', short: 'm', description: 'Override the fork’s model.' },
     backend: { type: 'string', short: 'b', description: 'Backend preset. Defaults to the CURRENT session\'s backend if any (via CCTABS_ACTIVE_BACKEND) — pass -b anthropic to force the default back explicitly. Run `cctabs backends` to list.' },
-    background: { type: 'boolean', short: 'B', description: 'Keep the tab you ran this from in front; the new tab opens and starts behind it. Default from `[defaults] background` in the config. Needs Tabby plugin 0.2.1+ (`tab-focus`).' },
+    background: { type: 'boolean', short: 'B', description: 'Keep the tab you ran this from in front; the new tab opens and starts behind it. Default from `[defaults] background` in the config. Needs Tabby plugin 0.2.1+ (`tab-focus`) or Orca.' },
     foreground: { type: 'boolean', description: 'Switch to the new tab (the default), overriding `[defaults] background`.' },
     color: { type: 'string', short: 'c', description: `Tab colour for the fork: ${TAB_COLOR_NAMES.join(', ')} or a hex value like "#0275d8". Defaults to the backend preset's \`color\`, else \`[defaults] color\`.` },
   },

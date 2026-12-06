@@ -21,7 +21,7 @@ export type DraftGuardResult =
  * replies `send` exists for, and the old behaviour is what they had anyway.
  */
 export async function waitOutDraft(
-  adapter: Pick<TerminalAdapter, 'inputDraft'>,
+  adapter: Pick<TerminalAdapter, 'inputDraft' | 'confirmDraft'>,
   blockId: string,
   opts: {
     totalMs?: number
@@ -33,8 +33,23 @@ export async function waitOutDraft(
   const totalMs = opts.totalMs ?? DRAFT_WAIT_SECONDS * 1000
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
   if (!adapter.inputDraft) return { ok: true, state: { state: 'unknown', why: 'backend cannot read the screen' }, waitedMs: 0 }
+  const inputDraft = adapter.inputDraft.bind(adapter)
 
-  let state = await adapter.inputDraft(blockId)
+  // A backend that can't see dimming gets a second look at a draft (see
+  // TerminalAdapter.confirmDraft) — once per distinct text, and only when the
+  // box holds still, so nobody's typing is touched mid-word.
+  let confirmed: string | undefined
+  const read = async (): Promise<DraftState> => {
+    const s = await inputDraft(blockId)
+    if (s.state !== 'draft' || !adapter.confirmDraft || s.text === confirmed) return s
+    await sleep(CONFIRM_SETTLE_MS)
+    const again = await inputDraft(blockId)
+    if (again.state !== 'draft' || again.text !== s.text) return again
+    confirmed = s.text
+    return adapter.confirmDraft(blockId, again)
+  }
+
+  let state = await read()
   if (state.state !== 'draft') return { ok: true, state, waitedMs: 0 }
   opts.onWaiting?.(state.text, totalMs)
 
@@ -42,11 +57,14 @@ export async function waitOutDraft(
   for (const step of draftBackoff(totalMs)) {
     await sleep(step)
     waited += step
-    state = await adapter.inputDraft(blockId)
+    state = await read()
     if (state.state !== 'draft') return { ok: true, state, waitedMs: waited }
   }
   return { ok: false, text: state.text, waitedMs: waited }
 }
+
+/** How long a draft must hold still before confirmDraft may look at it. */
+export const CONFIRM_SETTLE_MS = 600
 
 /** One-line preview of a draft for a message. */
 export function draftPreview(text: string, max = 60): string {
@@ -108,7 +126,7 @@ export async function submitAndConfirm(
  * in it is ours. Returns whether the box is empty again.
  */
 export async function clearOwnText(
-  adapter: Pick<TerminalAdapter, 'inputDraft' | 'sendInput'>,
+  adapter: Pick<TerminalAdapter, 'inputDraft' | 'sendInput' | 'confirmDraft'>,
   blockId: string,
   opts: { sleep?: (ms: number) => Promise<void> } = {},
 ): Promise<boolean> {
@@ -118,7 +136,10 @@ export async function clearOwnText(
   for (let i = 0; i < 6; i++) {
     await adapter.sendInput(blockId, '\x15')
     await sleep(250)
-    if ((await adapter.inputDraft(blockId)).state === 'empty') return true
+    let state = await adapter.inputDraft(blockId)
+    // An emptied box can show Claude's suggestion again (see confirmDraft).
+    if (state.state === 'draft' && adapter.confirmDraft) state = await adapter.confirmDraft(blockId, state)
+    if (state.state === 'empty') return true
   }
   return false
 }

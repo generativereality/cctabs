@@ -93,8 +93,12 @@ export async function supportsTabColor(adapter: TerminalAdapter): Promise<boolea
   if (caps.includes(CAP_TAB_COLOR)) return true
   if (!warnedUnsupported) {
     warnedUnsupported = true
+    // A backend with no colour route at all (Orca's CLI has none) is not an
+    // outdated plugin, and must not be told to update one.
     consola.warn(
-      'This tabby-cctabs build cannot colour tabs — ignoring the requested colour. Update the plugin via Tabby → Settings → Plugins, then restart Tabby.',
+      adapter.setTabColor
+        ? 'This tabby-cctabs build cannot colour tabs — ignoring the requested colour. Update the plugin via Tabby → Settings → Plugins, then restart Tabby.'
+        : 'This terminal has no way for cctabs to colour tabs — ignoring the requested colour.',
     )
   }
   return false

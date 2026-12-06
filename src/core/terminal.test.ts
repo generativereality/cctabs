@@ -63,6 +63,11 @@ describe('detectTerminal override', () => {
     expect(detectTerminal()).toBe('iterm2')
   })
 
+  it('detects Orca from TERM_PROGRAM', () => {
+    process.env.TERM_PROGRAM = 'Orca'
+    expect(detectTerminal()).toBe('orca')
+  })
+
   it('returns unknown when nothing identifies the terminal', () => {
     expect(detectTerminal()).toBe('unknown')
   })
@@ -78,6 +83,11 @@ describe('resolveTerminal probe fallback', () => {
 
   it('stays unknown when unrecognised and no plugin answers', () => {
     process.env.CCTABS_TABBY_PORT = '59999' // nothing listening here
-    expect(resolveTerminal()).toBe('unknown')
+    process.env.CCTABS_ORCA_BIN = '/nonexistent/orca' // and no Orca runtime either
+    try {
+      expect(resolveTerminal()).toBe('unknown')
+    } finally {
+      delete process.env.CCTABS_ORCA_BIN
+    }
   })
 })
