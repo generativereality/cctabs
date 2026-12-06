@@ -4,6 +4,7 @@ import { readPending, pendingReasonText } from '../core/fleet-state.js'
 import { define } from 'gunshi'
 import { detectTerminal, resolveTerminal, type KnownTerminal } from '../core/terminal.js'
 import { orcaRuntimeResponds, orcaBinPath } from '../core/orca.js'
+import { herdrBin, herdrServerResponds } from '../core/herdr.js'
 import { manualInstallSnippet } from '../core/tabby-plugin-dir.js'
 import { resolveTabShell, findGitBash } from '../core/shell.js'
 import { win32 as pathWin32, join } from 'path'
@@ -40,7 +41,7 @@ function printResult (r: CheckResult): void {
 // ---------------------------------------------------------------------------
 
 function checkTerminal (terminal: KnownTerminal, note?: string): CheckResult {
-  if (terminal === 'tabby' || terminal === 'orca') {
+  if (terminal === 'tabby' || terminal === 'orca' || terminal === 'herdr') {
     return { name: 'Terminal', status: 'ok', detail: note ? `${terminal} (${note})` : terminal }
   }
   if (terminal === 'wave') {
@@ -57,8 +58,8 @@ function checkTerminal (terminal: KnownTerminal, note?: string): CheckResult {
     name: 'Terminal',
     status: 'fail',
     detail: terminal === 'unknown' ? 'unrecognised' : terminal,
-    hint: 'cctabs supports Tabby and Orca. Switch to one, or ' +
-      'set CCTABS_TERMINAL=tabby|orca (e.g. over SSH) if one is running on this host.',
+    hint: 'cctabs supports Tabby, Orca and Herdr. Switch to one, or ' +
+      'set CCTABS_TERMINAL=tabby|orca|herdr (e.g. over SSH) if one is running on this host.',
   }
 }
 
@@ -75,6 +76,17 @@ function checkOrcaRuntime (): CheckResult {
   } catch {
     return { name: 'Orca runtime', status: 'fail', detail: 'no answer from `orca status`', hint: 'Start it with `orca open`.' }
   }
+}
+
+/** Herdr needs nothing of ours, only its server up and its CLI on PATH. */
+function checkHerdrServer (): CheckResult {
+  const v = spawnSync(herdrBin(), ['--version'], { encoding: 'utf-8', timeout: 10000 })
+  if (v.error) {
+    return { name: 'Herdr server', status: 'fail', detail: '`herdr` is not on PATH', hint: 'Install it from https://herdr.dev, or point CCTABS_HERDR_BIN at it.' }
+  }
+  const version = (v.stdout ?? '').trim().replace(/^herdr\s*/, '')
+  if (herdrServerResponds()) return { name: 'Herdr server', status: 'ok', detail: `Herdr ${version || '?'}${process.env.HERDR_SESSION ? ` (session ${process.env.HERDR_SESSION})` : ''}` }
+  return { name: 'Herdr server', status: 'fail', detail: 'no server answers', hint: 'Start it by running `herdr`, or set HERDR_SESSION to the named session you use.' }
 }
 
 interface TabbyHealth { ok: boolean; version?: string; raw?: string; error?: string }
@@ -385,10 +397,10 @@ export const doctorCommand = define({
     const terminal = resolveTerminal()
     const overrideSet = Boolean(process.env.CCTABS_TERMINAL || process.env.CCTABS_BACKEND)
     const terminalNote =
-      overrideSet && (terminal === 'tabby' || terminal === 'orca')
+      overrideSet && (terminal === 'tabby' || terminal === 'orca' || terminal === 'herdr')
         ? 'via CCTABS_TERMINAL override'
         : detected === 'unknown' && terminal !== 'unknown'
-          ? `via ${terminal === 'orca' ? '`orca status`' : 'plugin probe'} — TERM_PROGRAM unset (SSH?)`
+          ? `via ${terminal === 'orca' ? '`orca status`' : terminal === 'herdr' ? '`herdr workspace list`' : 'plugin probe'} — TERM_PROGRAM unset (SSH?)`
           : undefined
 
     const shell = resolveTabShell()
@@ -434,6 +446,9 @@ export const doctorCommand = define({
     }
     if (terminal === 'orca') {
       results.push(checkOrcaRuntime())
+    }
+    if (terminal === 'herdr') {
+      results.push(checkHerdrServer())
     }
     const pending = checkPendingRestore()
     if (pending) results.push(pending)

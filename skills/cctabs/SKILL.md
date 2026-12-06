@@ -1,16 +1,16 @@
 ---
 name: cctabs
 description: |
-  cctab / cctabs / terminal tabs — open, list, fork, close, watch and drive Claude Code or Codex CLI sessions that each run in their own real terminal tab (Tabby or Orca). The CLI is `cctabs` (also installed as `cctab`).
+  cctab / cctabs / terminal tabs — open, list, fork, close, watch and drive Claude Code or Codex CLI sessions that each run in their own real terminal tab (Tabby, Orca or Herdr). The CLI is `cctabs` (also installed as `cctab`).
 
   The word "tab" is DECISIVE, and a subagent is NOT a tab. If the user says "tab" / "cctab" / "cctabs" — even paired with a task, and even when that task sounds like background or parallel work (e.g. "open a tab and fix Y asap") — they mean a real terminal tab running its own agent session: CALL THIS SKILL, never the Agent tool. Most common use: "open a tab with prompt <task>" maps directly to `cctabs new <name> [dir] --prompt "<task>"`. A subagent's output is invisible in the terminal and it cannot be attached to, resumed, watched or driven. Use the Agent tool ONLY when the user explicitly says "subagent", "background agent", or "in parallel without a new tab".
 
-  TRIGGER when the user says any of: "open a tab", "open a new tab", "open a tab with prompt …", "open a tab and <do X>", "open a tab that <does X>", "open a new cctab" (singular alias), "spawn a tab", "a new cctabs session", "in another tab", "in a separate tab", "fork this tab", "list my tabs", "close that tab", "send to <tab>", "resume <name>" — anything that refers to a terminal tab running Claude Code. ALSO trigger for: "/cctabs", or Tabby / Orca tab management for Claude Code.
+  TRIGGER when the user says any of: "open a tab", "open a new tab", "open a tab with prompt …", "open a tab and <do X>", "open a tab that <does X>", "open a new cctab" (singular alias), "spawn a tab", "a new cctabs session", "in another tab", "in a separate tab", "fork this tab", "list my tabs", "close that tab", "send to <tab>", "resume <name>" — anything that refers to a terminal tab running Claude Code. ALSO trigger for: "/cctabs", or Tabby / Orca / Herdr tab management for Claude Code.
 
   NOT for: browser tabs (use browser-automation), tmux panes, or screen sessions.
 ---
 
-You drive Claude Code and Codex CLI sessions that each run in their own **terminal tab** (Tabby or Orca, not a browser), with the `cctabs` CLI. This file is the core; each reference below says when to open it. Where this text and `cctabs <cmd> --help` disagree, trust the binary.
+You drive Claude Code and Codex CLI sessions that each run in their own **terminal tab** (Tabby, Orca or Herdr, not a browser), with the `cctabs` CLI. This file is the core; each reference below says when to open it. Where this text and `cctabs <cmd> --help` disagree, trust the binary.
 
 ## Rules
 
@@ -29,7 +29,7 @@ You drive Claude Code and Codex CLI sessions that each run in their own **termin
 ## When a command fails on setup
 
 - **Not installed:** ask, then `npm install -g @generativereality/cctabs`.
-- **Orca needs no plugin:** cctabs drives it through Orca's own `orca` CLI. `--color` and `sort` are Tabby-only.
+- **Orca and Herdr need no plugin:** cctabs drives them through their own CLIs (`orca`, `herdr`). `--color` and `sort` are Tabby-only; Herdr has no `restart-app` (detach and reattach instead).
 - **"Tabby plugin not reachable":** ask, then `cctabs install-tabby-plugin --yes` (it saves the tabs, restarts Tabby and restores them; your turn ends there).
 - **`[cctabs] OUTDATED …` on stderr:** offer `npm install -g @generativereality/cctabs@latest`; the skill and the CLI update separately.
 - Anything else: `cctabs doctor`. → [install.md](references/install.md), [troubleshooting.md](references/troubleshooting.md)

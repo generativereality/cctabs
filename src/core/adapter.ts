@@ -7,6 +7,7 @@ import {
 } from './terminal.js'
 import { TabbyAdapter } from './tabby.js'
 import { OrcaAdapter } from './orca.js'
+import { HerdrAdapter } from './herdr.js'
 import type { TabMatchOptions } from './tab-match.js'
 
 /**
@@ -190,6 +191,7 @@ export function optionalAdapter(): TerminalAdapter | null {
   const terminal = resolveTerminal()
   if (terminal === 'tabby') return new TabbyAdapter()
   if (terminal === 'orca') return new OrcaAdapter()
+  if (terminal === 'herdr') return new HerdrAdapter()
   return null
 }
 
@@ -205,6 +207,9 @@ export function requireAdapter(): TerminalAdapter {
   }
   if (terminal === 'orca') {
     return new OrcaAdapter()
+  }
+  if (terminal === 'herdr') {
+    return new HerdrAdapter()
   }
   if (terminal === 'wave') {
     printWaveWithdrawnError()
