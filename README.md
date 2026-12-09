@@ -327,7 +327,7 @@ the tab still opens — a cosmetic field is never worth failing a spawn over.
 |----------|--------|
 | [Tabby](https://tabby.sh) | ✅ Full support (requires the [`tabby-cctabs`](./tabby-plugin/) companion plugin) |
 | [Orca](https://onorca.dev) | ✅ Supported through Orca's own `orca` CLI, no plugin, on macOS and Windows. No tab colours or `sort` |
-| [Herdr](https://herdr.dev) | ✅ Supported through Herdr's own `herdr` CLI, no plugin, on macOS. A cctabs tab is a Herdr tab, in the workspace you run cctabs from. No tab colours, `sort` or `restart-app` (Herdr's server keeps panes running when you detach). Windows and Linux untested |
+| [Herdr](https://herdr.dev) | ✅ Supported through Herdr's own `herdr` CLI, no plugin, on macOS. A cctabs tab is a Herdr tab, in the workspace you run cctabs from. No tab colours, `sort` or `restart-app` (Herdr's server keeps panes running when you detach). On Windows, new/list/rename/close run in CI under both PowerShells; Linux untested |
 | [Wave Terminal](https://waveterm.dev) | ❌ Withdrawn in 0.5.0 |
 | iTerm2 | Planned |
 | Ghostty | Planned |
