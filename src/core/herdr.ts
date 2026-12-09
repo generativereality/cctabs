@@ -323,8 +323,8 @@ export function msvcrtQuote(arg: string): string {
  * `--%`, PowerShell's stop-parsing token, so the rest of the line reaches the
  * program as written: Windows PowerShell 5.1 strips the double quotes from a
  * native program's arguments otherwise. Git Bash gets its argv MSVCRT-quoted
- * (a long `-c` body in a script, as on macOS, the suspended marker kept on the
- * line); cmd.exe gets `/k <body>` raw, as it reads its own command line. No
+ * (every `-c` body in a script, the suspended marker kept on the line);
+ * cmd.exe gets `/k <body>` raw, as it reads its own command line. No
  * `exec`: the program runs as the pane shell's child, which the ancestor walk
  * that finds a tab's pane already allows for.
  */
@@ -332,9 +332,13 @@ export function herdrWindowsLaunchLine(cwd: string, command: string, args: strin
   const head = `Set-Location -LiteralPath ${psQuote(cwd)}; & ${psQuote(command)} --%`
   if (/(^|[\\/])bash(\.exe)?$/i.test(command)) {
     let argv = args
-    if (writeScript && args.length === 4 && args[2] === '-c' && args[3].length > HERDR_INLINE_MAX) {
+    // Every `-c` body goes into a script, not only a long one: PowerShell 7
+    // hands an escaped inner quote (`\"`) to Git Bash differently from 5.1, and
+    // Git Bash then reads an unfinished string (measured on windows-latest,
+    // pwsh 7.4, Herdr 0.9.5). The line left has no inner double quote.
+    if (writeScript && args.length === 4 && args[2] === '-c') {
       const body = args[3]
-      const m = /^(true [^;']*;\s*)/.exec(body)
+      const m = /^(true [^;'"]*;\s*)/.exec(body)
       const marker = m ? m[1] : ''
       const file = writeScript(body.slice(marker.length)).replace(/\\/g, '/')
       argv = [...args.slice(0, 3), `${marker}. ${shellQuoteArg(file)}`]

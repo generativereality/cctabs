@@ -132,7 +132,13 @@ describe('herdrLaunchLine', () => {
 
 describe('herdrLaunchLine on Windows (PowerShell panes)', () => {
   const bash = 'C:\\Program Files\\Git\\bin\\bash.exe'
-  it('Set-Location, then the call operator with --% and MSVCRT-quoted argv', () => {
+  it('every -c body goes into a script, so the line has no inner double quote', () => {
+    let written = ''
+    const line = herdrLaunchLine("C:\\Users\\dev\\it's", bash, ['-l', '-i', '-c', 'claude --name "a b"'], (b) => { written = b; return 'C:\\Users\\dev x\\s.sh' }, 'win32')
+    expect(line).toBe(`Set-Location -LiteralPath 'C:\\Users\\dev\\it''s'; & 'C:\\Program Files\\Git\\bin\\bash.exe' --% -l -i -c ". 'C:/Users/dev x/s.sh'"`)
+    expect(written).toBe('claude --name "a b"')
+  })
+  it('without a script writer, Set-Location, then the call operator with --% and MSVCRT-quoted argv', () => {
     expect(herdrLaunchLine("C:\\Users\\dev\\it's", bash, ['-l', '-i', '-c', 'claude --name "a b"'], undefined, 'win32')).toBe(
       `Set-Location -LiteralPath 'C:\\Users\\dev\\it''s'; & 'C:\\Program Files\\Git\\bin\\bash.exe' --% -l -i -c "claude --name \\"a b\\""`,
     )
