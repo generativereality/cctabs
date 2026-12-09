@@ -6,7 +6,6 @@ import {
   herdrBin,
   herdrLaunchLine,
   herdrWindowsLaunchLine,
-  msvcrtQuote,
   psQuote,
   HERDR_INLINE_MAX,
   paneNames,
@@ -132,35 +131,25 @@ describe('herdrLaunchLine', () => {
 
 describe('herdrLaunchLine on Windows (PowerShell panes)', () => {
   const bash = 'C:\\Program Files\\Git\\bin\\bash.exe'
-  it('every -c body goes into a script, so the line has no inner double quote', () => {
+  it('Set-Location, the call operator, and the body in a script: no double quote on the line', () => {
     let written = ''
     const line = herdrLaunchLine("C:\\Users\\dev\\it's", bash, ['-l', '-i', '-c', 'claude --name "a b"'], (b) => { written = b; return 'C:\\Users\\dev x\\s.sh' }, 'win32')
-    expect(line).toBe(`Set-Location -LiteralPath 'C:\\Users\\dev\\it''s'; & 'C:\\Program Files\\Git\\bin\\bash.exe' --% -l -i -c ". 'C:/Users/dev x/s.sh'"`)
+    expect(line).toBe(`Set-Location -LiteralPath 'C:\\Users\\dev\\it''s'; & 'C:\\Program Files\\Git\\bin\\bash.exe' '-l' '-i' '-c' '. ''C:/Users/dev x/s.sh'''`)
+    expect(line).not.toContain('"')
     expect(written).toBe('claude --name "a b"')
   })
-  it('without a script writer, Set-Location, then the call operator with --% and MSVCRT-quoted argv', () => {
-    expect(herdrLaunchLine("C:\\Users\\dev\\it's", bash, ['-l', '-i', '-c', 'claude --name "a b"'], undefined, 'win32')).toBe(
-      `Set-Location -LiteralPath 'C:\\Users\\dev\\it''s'; & 'C:\\Program Files\\Git\\bin\\bash.exe' --% -l -i -c "claude --name \\"a b\\""`,
-    )
+  it('keeps the suspended marker on the line', () => {
+    const line = herdrWindowsLaunchLine('C:\\d', bash, ['-l', '-i', '-c', 'true cctabs-suspended abc; sleep 1'], () => 'C:\\T\\s.sh')
+    expect(line).toBe(`Set-Location -LiteralPath 'C:\\d'; & 'C:\\Program Files\\Git\\bin\\bash.exe' '-l' '-i' '-c' 'true cctabs-suspended abc; . ''C:/T/s.sh'''`)
   })
-  it('a long body goes into a script with forward slashes, the marker kept on the line', () => {
-    const body = `true cctabs-suspended abc; ${'x'.repeat(HERDR_INLINE_MAX)}`
-    let written = ''
-    const line = herdrWindowsLaunchLine('C:\\d', bash, ['-l', '-i', '-c', body], (b) => { written = b; return 'C:\\Temp\\s.sh' })
-    expect(line).toBe(`Set-Location -LiteralPath 'C:\\d'; & 'C:\\Program Files\\Git\\bin\\bash.exe' --% -l -i -c "true cctabs-suspended abc; . 'C:/Temp/s.sh'"`)
-    expect(written).toBe('x'.repeat(HERDR_INLINE_MAX))
+  it('cmd.exe runs its body from a .cmd script', () => {
+    let kind = ''
+    const line = herdrWindowsLaunchLine('C:\\d', 'C:\\Windows\\System32\\cmd.exe', ['/k', 'set "A=1" && claude'], (_b, k) => { kind = k; return 'C:\\T\\launch.cmd' })
+    expect(line).toBe(`Set-Location -LiteralPath 'C:\\d'; & 'C:\\Windows\\System32\\cmd.exe' '/k' 'C:\\T\\launch.cmd'`)
+    expect(kind).toBe('cmd')
   })
-  it('cmd.exe gets /k and its body raw', () => {
-    expect(herdrWindowsLaunchLine('C:\\d', 'C:\\Windows\\System32\\cmd.exe', ['/k', 'claude "x y"'])).toBe(
-      `Set-Location -LiteralPath 'C:\\d'; & 'C:\\Windows\\System32\\cmd.exe' --% /k claude "x y"`,
-    )
-  })
-  it('quotes', () => {
+  it('psQuote doubles a single quote', () => {
     expect(psQuote("a'b")).toBe("'a''b'")
-    expect(msvcrtQuote('plain')).toBe('plain')
-    expect(msvcrtQuote('')).toBe('""')
-    expect(msvcrtQuote('a\\"b')).toBe('"a\\\\\\"b"')
-    expect(msvcrtQuote('dir\\ x\\')).toBe('"dir\\ x\\\\"')
   })
   it('workspaceForDir compares Windows paths case- and slash-blind', () => {
     const p = (ws: string, cwd: string) => ({ pane_id: `${ws}:p1`, tab_id: `${ws}:t1`, workspace_id: ws, terminal_id: `term_${ws}`, cwd })
