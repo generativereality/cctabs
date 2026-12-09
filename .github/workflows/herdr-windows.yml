@@ -1,0 +1,55 @@
+name: Herdr on Windows
+# cctabs drives Herdr on Windows: Herdr ships windows-x86_64 only, and its panes run PowerShell
+# (pwsh when installed, else Windows PowerShell 5.1), so both are run.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'src/core/herdr*.ts'
+      - 'src/core/shell.ts'
+      - 'scripts/ci/herdr-windows-smoke.sh'
+      - '.github/workflows/herdr-windows.yml'
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        pane_shell: [pwsh, powershell.exe]
+    env:
+      HERDR_VERSION: v0.9.5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build cctabs
+        shell: bash
+        run: bun install --frozen-lockfile && npm run build
+      - name: Install Herdr
+        shell: pwsh
+        run: |
+          $d = "$env:RUNNER_TEMP\herdr"
+          New-Item -ItemType Directory -Force $d | Out-Null
+          gh release download $env:HERDR_VERSION -R herdrdev/herdr -p 'herdr-windows-x86_64.zip' -D $d
+          Expand-Archive "$d\herdr-windows-x86_64.zip" -DestinationPath $d -Force
+          $exe = Get-ChildItem $d -Recurse -Filter herdr.exe | Select-Object -First 1
+          $exe.DirectoryName | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          $cfg = "$env:RUNNER_TEMP\herdr-config.toml"
+          if ('${{ matrix.pane_shell }}' -eq 'powershell.exe') { "[terminal]`ndefault_shell = `"powershell.exe`"" | Out-File -Encoding utf8 $cfg } else { '' | Out-File -Encoding utf8 $cfg }
+          "HERDR_CONFIG_PATH=$cfg" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Smoke through the cctabs CLI
+        shell: bash
+        run: bash scripts/ci/herdr-windows-smoke.sh
+      - name: Herdr logs
+        if: always()
+        shell: pwsh
+        run: |
+          Get-Content "$env:RUNNER_TEMP\herdr-out.log","$env:RUNNER_TEMP\herdr-err.log" -ErrorAction SilentlyContinue | Select-Object -Last 80
+          Get-ChildItem "$env:APPDATA","$env:LOCALAPPDATA","$env:USERPROFILE\.config" -Recurse -Filter 'herdr*.log' -ErrorAction SilentlyContinue | ForEach-Object { "--- $($_.FullName)"; Get-Content $_.FullName -Tail 60 }
