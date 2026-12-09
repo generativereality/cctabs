@@ -48,6 +48,8 @@ fi
 
 step "herdr panes"
 herdr pane list 2>&1 | head -40
+step "the pane's screen"
+herdr pane read w1:p1 --source recent --lines 60 2>&1 | tail -60
 
 step "cctabs list"
 out="$($CCTABS list 2>&1)"; rc=$?; echo "$out"
