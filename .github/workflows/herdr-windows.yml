@@ -44,13 +44,6 @@ jobs:
           "HERDR_CONFIG_PATH=$cfg" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
         env:
           GH_TOKEN: ${{ github.token }}
-      - name: Start the Herdr server
-        shell: pwsh
-        run: |
-          herdr --version
-          Start-Process -FilePath herdr -ArgumentList 'server' -WindowStyle Hidden -RedirectStandardOutput "$env:RUNNER_TEMP\herdr-out.log" -RedirectStandardError "$env:RUNNER_TEMP\herdr-err.log"
-          for ($i = 0; $i -lt 30; $i++) { herdr status server 2>$null; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep 1 }
-          herdr status server
       - name: Smoke through the cctabs CLI
         shell: bash
         run: bash scripts/ci/herdr-windows-smoke.sh

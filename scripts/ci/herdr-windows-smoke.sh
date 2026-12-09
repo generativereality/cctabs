@@ -22,12 +22,18 @@ FAKE
 chmod +x "$HOME/bin/claude"
 rm -f "$HOME"/claude-argv-*.txt "$HOME"/claude-cwd-*.txt
 
-WORK="$(mktemp -d)/it's a dir"
+# A folder with a quote and a space, in a spelling Node reads (C:/…), not Git Bash's /tmp.
+WORK="$(cygpath -m "${RUNNER_TEMP:-$TEMP}")/cctabs smoke/it's a dir"
 mkdir -p "$WORK"
 ( cd "$WORK" && git init -q . )
 
-step "herdr status"
-herdr status || true
+step "herdr server"
+LOG="$(cygpath -m "${RUNNER_TEMP:-$TEMP}")/herdr-server.log"
+herdr --version
+nohup herdr server > "$LOG" 2>&1 &
+for i in $(seq 1 30); do herdr status server 2>/dev/null | grep -q 'status: running' && break; sleep 1; done
+herdr status server
+herdr status server | grep -q 'status: running' || { bad "the Herdr server did not start"; tail -40 "$LOG"; exit 1; }
 
 step "cctabs new"
 timeout 120 $CCTABS new herdr-smoke "$WORK" --model 'opus[1m]' ; echo "exit $?"
@@ -44,7 +50,8 @@ step "herdr panes"
 herdr pane list 2>&1 | head -40
 
 step "cctabs list"
-out="$($CCTABS list 2>&1)"; echo "$out"
+out="$($CCTABS list 2>&1)"; rc=$?; echo "$out"
+[ $rc = 0 ] || bad "list exited $rc"
 echo "$out" | grep -q herdr-smoke && ok "list shows the tab" || bad "list misses the tab"
 
 step "cctabs rename"
@@ -54,7 +61,11 @@ $CCTABS list 2>&1 | grep -q herdr-smoke-2 && ok "renamed" || bad "rename not see
 step "cctabs close"
 $CCTABS close herdr-smoke-2 2>&1; echo "exit $?"
 sleep 2
-$CCTABS list 2>&1 | grep -q herdr-smoke-2 && bad "still listed after close" || ok "closed"
+out="$($CCTABS list 2>&1)"; rc=$?
+if [ $rc != 0 ]; then bad "list after close exited $rc"; elif echo "$out" | grep -q herdr-smoke-2; then bad "still listed after close"; else ok "closed"; fi
+
+step "server log"
+tail -40 "$LOG"
 
 step "result"
 [ $fail = 0 ] && echo "ALL PASS" || echo "SOME FAILED"
