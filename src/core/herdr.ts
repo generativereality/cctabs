@@ -7,6 +7,7 @@ import type { PromptDelivery, TerminalAdapter } from './adapter.js'
 import { readInputDraft, type DraftState, type ScreenRow } from './input-draft.js'
 import { classifyTerminalBuffer } from './session-status.js'
 import { shellQuoteArg } from './shell.js'
+import { pathKey } from './orca.js'
 import { matchTabsByName, normalizeTabName, type TabMatchOptions } from './tab-match.js'
 import { walkAncestorPids } from './tabby.js'
 import { pidAlive } from './tab-exit.js'
@@ -257,13 +258,16 @@ export function paneNames(panes: HerdrPane[], tabs: HerdrTab[]): Map<string, str
 }
 
 /** The Herdr workspace whose panes sit deepest at or above `dir`. Pure. */
-export function workspaceForDir(dir: string, panes: HerdrPane[]): string | null {
+export function workspaceForDir(dir: string, panes: HerdrPane[], platform: NodeJS.Platform = process.platform): string | null {
+  // On Windows Herdr reports `C:\Users\…`; compare in pathKey's form there.
+  const d = pathKey(dir, platform)
   let best: string | null = null
   let bestLen = -1
   for (const p of panes) {
-    const c = (p.cwd ?? '').replace(/\/+$/, '')
+    if (!p.cwd) continue
+    const c = pathKey(p.cwd, platform)
     if (!c) continue
-    if ((dir === c || dir.startsWith(c + '/')) && c.length > bestLen) { best = p.workspace_id; bestLen = c.length }
+    if ((d === c || d.startsWith(c.endsWith('/') ? c : c + '/')) && c.length > bestLen) { best = p.workspace_id; bestLen = c.length }
   }
   return best
 }
@@ -279,7 +283,14 @@ export const HERDR_INLINE_MAX = 600
  * line sources; a leading `true <marker>;` stays on the command line, which is
  * how the process table recognises a suspended placeholder.
  */
-export function herdrLaunchLine(cwd: string, command: string, args: string[], writeScript?: (body: string) => string): string {
+export function herdrLaunchLine(
+  cwd: string,
+  command: string,
+  args: string[],
+  writeScript?: (body: string) => string,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  if (platform === 'win32') return herdrWindowsLaunchLine(cwd, command, args, writeScript)
   if (writeScript && args.length === 4 && args[2] === '-c' && args[3].length > HERDR_INLINE_MAX) {
     const body = args[3]
     const m = /^(true [^;']*;\s*)/.exec(body)
@@ -290,11 +301,55 @@ export function herdrLaunchLine(cwd: string, command: string, args: string[], wr
   return `cd ${shellQuoteArg(cwd)} && exec ${[command, ...args].map(shellQuoteArg).join(' ')}`
 }
 
+/** PowerShell's literal string: single quotes, an inner one doubled. */
+export function psQuote(arg: string): string {
+  return `'${arg.replace(/'/g, "''")}'`
+}
+
+/**
+ * One argument as the Microsoft C runtime reads a command line back into argv
+ * (what Git Bash and Node do): quoted when it has a space, tab or quote, a
+ * quote escaped with a backslash, and backslashes doubled only before a quote.
+ */
+export function msvcrtQuote(arg: string): string {
+  if (arg !== '' && !/[\s"]/.test(arg)) return arg
+  return `"${arg.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1')}"`
+}
+
+/**
+ * The launch line for a Herdr pane on Windows, where panes run PowerShell
+ * (`pwsh` when installed, else Windows PowerShell 5.1; Herdr 0.9.5): `cd … &&
+ * exec …` means nothing there. `Set-Location` then the call operator with
+ * `--%`, PowerShell's stop-parsing token, so the rest of the line reaches the
+ * program as written: Windows PowerShell 5.1 strips the double quotes from a
+ * native program's arguments otherwise. Git Bash gets its argv MSVCRT-quoted
+ * (a long `-c` body in a script, as on macOS, the suspended marker kept on the
+ * line); cmd.exe gets `/k <body>` raw, as it reads its own command line. No
+ * `exec`: the program runs as the pane shell's child, which the ancestor walk
+ * that finds a tab's pane already allows for.
+ */
+export function herdrWindowsLaunchLine(cwd: string, command: string, args: string[], writeScript?: (body: string) => string): string {
+  const head = `Set-Location -LiteralPath ${psQuote(cwd)}; & ${psQuote(command)} --%`
+  if (/(^|[\\/])bash(\.exe)?$/i.test(command)) {
+    let argv = args
+    if (writeScript && args.length === 4 && args[2] === '-c' && args[3].length > HERDR_INLINE_MAX) {
+      const body = args[3]
+      const m = /^(true [^;']*;\s*)/.exec(body)
+      const marker = m ? m[1] : ''
+      const file = writeScript(body.slice(marker.length)).replace(/\\/g, '/')
+      argv = [...args.slice(0, 3), `${marker}. ${shellQuoteArg(file)}`]
+    }
+    return `${head} ${argv.map(msvcrtQuote).join(' ')}`
+  }
+  return `${head} ${args.join(' ')}`
+}
+
 /** A script for one launch body, in the temp folder, that deletes itself as it starts. */
 function writeLaunchScript(body: string): string {
   const dir = mkdtempSync(join(tmpdir(), 'cctabs-launch-'))
   const file = join(dir, 'launch.sh')
-  writeFileSync(file, `rm -rf ${shellQuoteArg(dir)}\n${body}\n`)
+  // Git Bash reads the folder with forward slashes (C:/Users/…/Temp/…).
+  writeFileSync(file, `rm -rf ${shellQuoteArg(dir.replace(/\\/g, '/'))}\n${body}\n`)
   return file
 }
 
