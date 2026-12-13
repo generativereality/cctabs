@@ -65,18 +65,39 @@ pub fn clip(text: &str, max: usize) -> String {
 /// **The one line a tool call reads as**: its name and the one argument that says what it did.
 pub fn tool_line(name: &str, input: &serde_json::Value) -> String {
     let field = |k: &str| input.get(k).and_then(|v| v.as_str()).map(str::to_string);
-    let what = ["command", "cmd", "file_path", "path", "pattern", "url", "query", "description", "prompt", "skill"]
-        .iter()
-        .find_map(|k| field(k))
-        .or_else(|| {
-            // Codex's `exec` and `shell` take the command as an array.
-            input
-                .get("command")
-                .and_then(|c| c.as_array())
-                .map(|a| a.iter().filter_map(|p| p.as_str()).collect::<Vec<_>>().join(" "))
+    let what = [
+        "command",
+        "cmd",
+        "file_path",
+        "path",
+        "pattern",
+        "url",
+        "query",
+        "description",
+        "prompt",
+        "skill",
+    ]
+    .iter()
+    .find_map(|k| field(k))
+    .or_else(|| {
+        // Codex's `exec` and `shell` take the command as an array.
+        input.get("command").and_then(|c| c.as_array()).map(|a| {
+            a.iter()
+                .filter_map(|p| p.as_str())
+                .collect::<Vec<_>>()
+                .join(" ")
         })
-        .or_else(|| input.as_str().map(|s| s.lines().next().unwrap_or("").to_string()))
-        .or_else(|| input.as_object().and_then(|o| o.values().find_map(|v| v.as_str().map(str::to_string))));
+    })
+    .or_else(|| {
+        input
+            .as_str()
+            .map(|s| s.lines().next().unwrap_or("").to_string())
+    })
+    .or_else(|| {
+        input
+            .as_object()
+            .and_then(|o| o.values().find_map(|v| v.as_str().map(str::to_string)))
+    });
     match what {
         Some(w) if !w.trim().is_empty() => format!("{name}: {}", w.trim()),
         _ => name.to_string(),
@@ -88,11 +109,23 @@ pub fn parse_iso(s: &str) -> Option<i64> {
     let b = s.trim();
     let num = |r: std::ops::Range<usize>| -> Option<i64> { b.get(r)?.parse().ok() };
     let bytes = b.as_bytes();
-    if bytes.len() < 20 || bytes[4] != b'-' || bytes[7] != b'-' || bytes[10] != b'T' || bytes[13] != b':' || bytes[16] != b':'
+    if bytes.len() < 20
+        || bytes[4] != b'-'
+        || bytes[7] != b'-'
+        || bytes[10] != b'T'
+        || bytes[13] != b':'
+        || bytes[16] != b':'
     {
         return None;
     }
-    let (y, mo, d, h, mi, se) = (num(0..4)?, num(5..7)?, num(8..10)?, num(11..13)?, num(14..16)?, num(17..19)?);
+    let (y, mo, d, h, mi, se) = (
+        num(0..4)?,
+        num(5..7)?,
+        num(8..10)?,
+        num(11..13)?,
+        num(14..16)?,
+        num(17..19)?,
+    );
     let mut rest = &b[19..];
     if let Some(r) = rest.strip_prefix('.') {
         rest = r.trim_start_matches(|c: char| c.is_ascii_digit());
@@ -121,12 +154,19 @@ pub(crate) fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
 
 /// The messages one record line holds, in order.
 fn messages_in(engine: Engine, line: &serde_json::Value, clip_chars: usize) -> Vec<Message> {
-    let at = line.get("timestamp").and_then(|t| t.as_str()).and_then(parse_iso);
+    let at = line
+        .get("timestamp")
+        .and_then(|t| t.as_str())
+        .and_then(parse_iso);
     let mut out = Vec::new();
     let mut push = |kind: &str, text: String| {
         let text = clip(&text, clip_chars);
         if !text.is_empty() {
-            out.push(Message { at, kind: kind.to_string(), text });
+            out.push(Message {
+                at,
+                kind: kind.to_string(),
+                text,
+            });
         }
     };
     match engine {
@@ -141,10 +181,19 @@ fn messages_in(engine: Engine, line: &serde_json::Value, clip_chars: usize) -> V
             let content = line.get("message").and_then(|m| m.get("content"));
             for item in content.and_then(|c| c.as_array()).into_iter().flatten() {
                 match item.get("type").and_then(|t| t.as_str()) {
-                    Some("text") => push("said", item.get("text").and_then(|t| t.as_str()).unwrap_or("").to_string()),
+                    Some("text") => push(
+                        "said",
+                        item.get("text")
+                            .and_then(|t| t.as_str())
+                            .unwrap_or("")
+                            .to_string(),
+                    ),
                     Some("tool_use") => {
                         let name = item.get("name").and_then(|n| n.as_str()).unwrap_or("tool");
-                        push("tool", tool_line(name, item.get("input").unwrap_or(&serde_json::Value::Null)));
+                        push(
+                            "tool",
+                            tool_line(name, item.get("input").unwrap_or(&serde_json::Value::Null)),
+                        );
                     }
                     _ => {}
                 }
@@ -154,12 +203,25 @@ fn messages_in(engine: Engine, line: &serde_json::Value, clip_chars: usize) -> V
             if line.get("type").and_then(|t| t.as_str()) != Some("response_item") {
                 return out;
             }
-            let Some(p) = line.get("payload") else { return out };
+            let Some(p) = line.get("payload") else {
+                return out;
+            };
             match p.get("type").and_then(|t| t.as_str()) {
                 Some("message") if p.get("role").and_then(|r| r.as_str()) == Some("assistant") => {
-                    for item in p.get("content").and_then(|c| c.as_array()).into_iter().flatten() {
+                    for item in p
+                        .get("content")
+                        .and_then(|c| c.as_array())
+                        .into_iter()
+                        .flatten()
+                    {
                         if item.get("type").and_then(|t| t.as_str()) == Some("output_text") {
-                            push("said", item.get("text").and_then(|t| t.as_str()).unwrap_or("").to_string());
+                            push(
+                                "said",
+                                item.get("text")
+                                    .and_then(|t| t.as_str())
+                                    .unwrap_or("")
+                                    .to_string(),
+                            );
                         }
                     }
                 }
@@ -175,7 +237,10 @@ fn messages_in(engine: Engine, line: &serde_json::Value, clip_chars: usize) -> V
                 }
                 Some("custom_tool_call") => {
                     let name = p.get("name").and_then(|n| n.as_str()).unwrap_or("tool");
-                    push("tool", tool_line(name, p.get("input").unwrap_or(&serde_json::Value::Null)));
+                    push(
+                        "tool",
+                        tool_line(name, p.get("input").unwrap_or(&serde_json::Value::Null)),
+                    );
                 }
                 Some("local_shell_call") => {
                     let action = p.get("action").cloned().unwrap_or(serde_json::Value::Null);
@@ -200,7 +265,9 @@ pub fn recent_messages(engine: Engine, tail: &str, n: usize, clip_chars: usize) 
         if !line.starts_with('{') {
             continue;
         }
-        let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else { continue };
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else {
+            continue;
+        };
         let mut these = messages_in(engine, &v, clip_chars);
         while let Some(m) = these.pop() {
             if found.len() < n {
@@ -224,11 +291,18 @@ pub fn read_tail(path: &std::path::Path, want: u64) -> std::io::Result<String> {
 }
 
 /// **The last `n` messages of a record file**: its last 256 KB, then 1 MB, then 4 MB while fewer than `n` are found.
-pub fn recent_in_file(engine: Engine, path: &std::path::Path, n: usize, clip_chars: usize) -> Vec<Message> {
+pub fn recent_in_file(
+    engine: Engine,
+    path: &std::path::Path,
+    n: usize,
+    clip_chars: usize,
+) -> Vec<Message> {
     let len = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
     let mut msgs = Vec::new();
     for want in [256 * 1024u64, 1024 * 1024, 4 * 1024 * 1024] {
-        let Ok(text) = read_tail(path, want) else { break };
+        let Ok(text) = read_tail(path, want) else {
+            break;
+        };
         msgs = recent_messages(engine, &text, n, clip_chars);
         if msgs.len() >= n || want >= len {
             break;
@@ -258,10 +332,17 @@ mod tests {
     #[test]
     fn a_claude_tail_reads_as_words_and_tool_lines_never_results() {
         let m = recent_messages(Engine::Claude, &claude_tail(), 5, CLIP_CHARS);
-        let texts: Vec<_> = m.iter().map(|m| (m.kind.as_str(), m.text.as_str())).collect();
+        let texts: Vec<_> = m
+            .iter()
+            .map(|m| (m.kind.as_str(), m.text.as_str()))
+            .collect();
         assert_eq!(
             texts,
-            vec![("said", "Reading the map's notes first."), ("tool", "Bash: ls Notes/revenuemagnet"), ("tool", "Read: /v/a.md")]
+            vec![
+                ("said", "Reading the map's notes first."),
+                ("tool", "Bash: ls Notes/revenuemagnet"),
+                ("tool", "Read: /v/a.md")
+            ]
         );
         assert_eq!(m[0].at, parse_iso("2026-10-28T09:12:05Z"));
         let all = serde_json::to_string(&m).unwrap();
@@ -272,7 +353,10 @@ mod tests {
     #[test]
     fn only_the_last_n_are_kept_oldest_first() {
         let m = recent_messages(Engine::Claude, &claude_tail(), 2, CLIP_CHARS);
-        assert_eq!(m.iter().map(|m| m.text.as_str()).collect::<Vec<_>>(), vec!["Bash: ls Notes/revenuemagnet", "Read: /v/a.md"]);
+        assert_eq!(
+            m.iter().map(|m| m.text.as_str()).collect::<Vec<_>>(),
+            vec!["Bash: ls Notes/revenuemagnet", "Read: /v/a.md"]
+        );
     }
 
     #[test]
@@ -321,7 +405,10 @@ mod tests {
     fn the_tail_of_a_big_file_is_read_until_enough_messages_are_found() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("t.jsonl");
-        let mut text = format!("{{\"type\":\"user\",\"message\":{{\"content\":\"{}\"}}}}\n", "x".repeat(600_000));
+        let mut text = format!(
+            "{{\"type\":\"user\",\"message\":{{\"content\":\"{}\"}}}}\n",
+            "x".repeat(600_000)
+        );
         for i in 0..7 {
             text.push_str(&format!(
                 "{{\"type\":\"assistant\",\"message\":{{\"content\":[{{\"type\":\"text\",\"text\":\"step {i}\"}}]}}}}\n"
@@ -329,6 +416,9 @@ mod tests {
         }
         std::fs::write(&path, &text).unwrap();
         let m = recent_in_file(Engine::Claude, &path, RECENT_COUNT, CLIP_CHARS);
-        assert_eq!(m.iter().map(|m| m.text.as_str()).collect::<Vec<_>>(), vec!["step 2", "step 3", "step 4", "step 5", "step 6"]);
+        assert_eq!(
+            m.iter().map(|m| m.text.as_str()).collect::<Vec<_>>(),
+            vec!["step 2", "step 3", "step 4", "step 5", "step 6"]
+        );
     }
 }

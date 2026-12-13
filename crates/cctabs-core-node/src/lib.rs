@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
-use cctabs_core::{accounts, handover, quota, records, transcript};
+use cctabs_core::{accounts, backends, handover, quota, records, transcript};
 use napi_derive::napi;
 
 /// `accountNameProblem`: what is wrong with an account name, or `null`.
@@ -17,7 +17,9 @@ pub fn account_name_problem(name: Option<String>) -> Option<String> {
 /// `defaultAccountConfigDir`: `<home>/.claude-<name>`.
 #[napi]
 pub fn default_account_config_dir(home: String, name: String) -> String {
-    accounts::default_account_config_dir(Path::new(&home), &name).to_string_lossy().into_owned()
+    accounts::default_account_config_dir(Path::new(&home), &name)
+        .to_string_lossy()
+        .into_owned()
 }
 
 #[napi(object)]
@@ -30,7 +32,10 @@ pub struct SignIn {
 #[napi]
 pub fn account_signed_in(home: String, config_dir: Option<String>) -> SignIn {
     let s = accounts::account_signed_in(Path::new(&home), config_dir.as_deref().map(Path::new));
-    SignIn { signed_in: s.signed_in, email: s.email }
+    SignIn {
+        signed_in: s.signed_in,
+        email: s.email,
+    }
 }
 
 /// `pathToProjectSlug`, without its `resolve()`: Claude Code's project folder name for an absolute folder path.
@@ -41,7 +46,11 @@ pub fn project_slug(dir: String) -> String {
 
 /// Every Claude config folder: the environment's, `<home>/.claude`, `<home>/.claude-<name>`, then `extra`.
 #[napi]
-pub fn claude_config_dirs(home: String, env_config_dir: Option<String>, extra: Vec<String>) -> Vec<String> {
+pub fn claude_config_dirs(
+    home: String,
+    env_config_dir: Option<String>,
+    extra: Vec<String>,
+) -> Vec<String> {
     let extra: Vec<PathBuf> = extra.into_iter().map(PathBuf::from).collect();
     records::claude_config_dirs(Path::new(&home), env_config_dir.as_deref(), &extra)
         .into_iter()
@@ -107,9 +116,19 @@ pub struct Copied {
 
 /// Copy a record and its sidecar into `targetProjects/<slug of cwd>/`, without its bridge lines.
 #[napi]
-pub fn copy_record(record: String, cwd: String, target_projects: String, overwrite: bool) -> napi::Result<Copied> {
-    let c = records::copy_record(Path::new(&record), &cwd, Path::new(&target_projects), overwrite)
-        .map_err(|e| napi::Error::from_reason(e.to_string()))?;
+pub fn copy_record(
+    record: String,
+    cwd: String,
+    target_projects: String,
+    overwrite: bool,
+) -> napi::Result<Copied> {
+    let c = records::copy_record(
+        Path::new(&record),
+        &cwd,
+        Path::new(&target_projects),
+        overwrite,
+    )
+    .map_err(|e| napi::Error::from_reason(e.to_string()))?;
     Ok(Copied {
         path: c.path.to_string_lossy().into_owned(),
         sidecar_files: c.sidecar_files as u32,
@@ -117,9 +136,65 @@ pub fn copy_record(record: String, cwd: String, target_projects: String, overwri
     })
 }
 
+fn env_object(env: &backends::Env) -> serde_json::Value {
+    serde_json::Value::Object(
+        env.iter()
+            .map(|(k, v)| (k.clone(), serde_json::Value::String(v.clone())))
+            .collect(),
+    )
+}
+
+fn with_env_object<T: serde::Serialize>(item: &T, env: &backends::Env) -> serde_json::Value {
+    let mut v = serde_json::to_value(item).unwrap_or_default();
+    v["env"] = env_object(env);
+    v
+}
+
+/// `listBackendSpecs`: every preset (builtins, then the config's own, merged), from the config's text.
+#[napi]
+pub fn presets(config_toml: Option<String>, config_label: String) -> Vec<serde_json::Value> {
+    backends::presets(config_toml.as_deref(), &config_label)
+        .iter()
+        .map(|p| with_env_object(p, &p.env))
+        .collect()
+}
+
+/// Every place a session could run: Claude accounts, Codex, then model presets. `ollamaTags` is Ollama's
+/// `/api/tags` answer when the caller asked it (an empty string when Ollama is not running).
+#[napi]
+pub fn places(
+    home: String,
+    config_toml: Option<String>,
+    config_label: String,
+    codex_home: Option<String>,
+    ollama_tags: Option<String>,
+    include_debug: bool,
+) -> Vec<serde_json::Value> {
+    let models = ollama_tags
+        .as_deref()
+        .map(backends::ollama_models_from_tags);
+    let input = backends::PlacesInput {
+        home: Path::new(&home),
+        config_toml: config_toml.as_deref(),
+        config_label: &config_label,
+        codex_home: codex_home.as_deref().map(Path::new),
+        ollama_models: models.as_deref(),
+        include_debug,
+    };
+    backends::places(&input)
+        .iter()
+        .map(|p| with_env_object(p, &p.env))
+        .collect()
+}
+
 /// A statusline refresh (Claude Code's stdin JSON, as text) as a reading, or `null` (no session id, or not JSON).
 #[napi]
-pub fn statusline_reading(input: String, config_dir: Option<String>, home: String, now: i64) -> Option<serde_json::Value> {
+pub fn statusline_reading(
+    input: String,
+    config_dir: Option<String>,
+    home: String,
+    now: i64,
+) -> Option<serde_json::Value> {
     let v: serde_json::Value = serde_json::from_str(&input).ok()?;
     let r = quota::reading(&v, config_dir.as_deref(), &home, now)?;
     serde_json::to_value(r).ok()
@@ -127,15 +202,36 @@ pub fn statusline_reading(input: String, config_dir: Option<String>, home: Strin
 
 /// A Codex rollout's newest `token_count` as a reading, or `null`.
 #[napi]
-pub fn codex_reading(rollout: String, session_id: String, codex_home: Option<String>) -> Option<serde_json::Value> {
-    serde_json::to_value(quota::codex_reading(&rollout, &session_id, codex_home.as_deref())?).ok()
+pub fn codex_reading(
+    rollout: String,
+    session_id: String,
+    codex_home: Option<String>,
+) -> Option<serde_json::Value> {
+    serde_json::to_value(quota::codex_reading(
+        &rollout,
+        &session_id,
+        codex_home.as_deref(),
+    )?)
+    .ok()
 }
 
 /// The handover file's text from a record (`engine`: `claude` | `codex`), or `null` when it holds no step.
 #[napi]
-pub fn handover_text(engine: String, record: String, why: String, record_path: String, budget: Option<u32>) -> Option<String> {
+pub fn handover_text(
+    engine: String,
+    record: String,
+    why: String,
+    record_path: String,
+    budget: Option<u32>,
+) -> Option<String> {
     let engine = transcript::Engine::from_wire(&engine)?;
-    handover::handover_text(engine, &record, &why, &record_path, budget.map(|b| b as usize).unwrap_or(handover::BUDGET_CHARS))
+    handover::handover_text(
+        engine,
+        &record,
+        &why,
+        &record_path,
+        budget.map(|b| b as usize).unwrap_or(handover::BUDGET_CHARS),
+    )
 }
 
 /// The words a session taking over starts with.
@@ -173,9 +269,25 @@ mod tests {
         let target = tempfile::tempdir().unwrap();
         let cwd = work.path().to_string_lossy().into_owned();
         let rec = src.path().join("id1.jsonl");
-        std::fs::write(&rec, format!("{{\"type\":\"user\",\"cwd\":{cwd:?}}}\n{{\"type\":\"bridge-session\"}}\n")).unwrap();
-        let c = copy_record(rec.to_string_lossy().into(), cwd.clone(), target.path().to_string_lossy().into(), false).unwrap();
+        std::fs::write(
+            &rec,
+            format!("{{\"type\":\"user\",\"cwd\":{cwd:?}}}\n{{\"type\":\"bridge-session\"}}\n"),
+        )
+        .unwrap();
+        let c = copy_record(
+            rec.to_string_lossy().into(),
+            cwd.clone(),
+            target.path().to_string_lossy().into(),
+            false,
+        )
+        .unwrap();
         assert_eq!((c.sidecar_files, c.bridge_lines_removed), (0, 1));
-        assert!(copy_record(rec.to_string_lossy().into(), cwd, target.path().to_string_lossy().into(), false).is_err());
+        assert!(copy_record(
+            rec.to_string_lossy().into(),
+            cwd,
+            target.path().to_string_lossy().into(),
+            false
+        )
+        .is_err());
     }
 }

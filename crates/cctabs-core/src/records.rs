@@ -29,7 +29,13 @@ pub fn project_slug(dir: &str) -> String {
     let units: Vec<u16> = dir.encode_utf16().collect();
     let slug: String = units
         .iter()
-        .map(|&u| if u < 128 && ((u as u8).is_ascii_alphanumeric() || u == b'-' as u16) { u as u8 as char } else { '-' })
+        .map(|&u| {
+            if u < 128 && ((u as u8).is_ascii_alphanumeric() || u == b'-' as u16) {
+                u as u8 as char
+            } else {
+                '-'
+            }
+        })
         .collect();
     if units.len() <= SLUG_MAX {
         return slug;
@@ -38,7 +44,11 @@ pub fn project_slug(dir: &str) -> String {
     for &u in &units {
         h = h.wrapping_shl(5).wrapping_sub(h).wrapping_add(u as i32);
     }
-    format!("{}-{}", &slug[..SLUG_MAX], base36((h as i64).unsigned_abs()))
+    format!(
+        "{}-{}",
+        &slug[..SLUG_MAX],
+        base36((h as i64).unsigned_abs())
+    )
 }
 
 fn base36(mut n: u64) -> String {
@@ -86,13 +96,21 @@ pub fn projects_root(home: &Path, config_dir: Option<&Path>) -> PathBuf {
 /// The monorepo listed the first three; cctabs listed the default, its presets' folders and the environment's. A
 /// session filed under an account folder that no preset names, or under a preset folder outside `~/.claude-*`, was
 /// invisible to one or the other, so this is the union.
-pub fn claude_config_dirs(home: &Path, env_config_dir: Option<&str>, extra: &[PathBuf]) -> Vec<PathBuf> {
+pub fn claude_config_dirs(
+    home: &Path,
+    env_config_dir: Option<&str>,
+    extra: &[PathBuf],
+) -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = Vec::new();
     if let Some(e) = env_config_dir.map(str::trim).filter(|e| !e.is_empty()) {
         dirs.push(PathBuf::from(e));
     }
     dirs.push(home.join(".claude"));
-    dirs.extend(crate::accounts::accounts_in(home).iter().map(|a| home.join(format!(".claude-{}", a.name))));
+    dirs.extend(
+        crate::accounts::accounts_in(home)
+            .iter()
+            .map(|a| home.join(format!(".claude-{}", a.name))),
+    );
     dirs.extend(extra.iter().cloned());
     let mut seen = std::collections::HashSet::new();
     dirs.retain(|d| seen.insert(d.components().collect::<PathBuf>()));
@@ -112,9 +130,14 @@ pub fn is_metadata_only(text: &str, session_id: Option<&str>) -> bool {
         if line.trim().is_empty() {
             continue;
         }
-        let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else { return false };
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else {
+            return false;
+        };
         saw_any = true;
-        if v.get("type").and_then(|t| t.as_str()).is_some_and(|t| CONVERSATION_TYPES.contains(&t)) {
+        if v.get("type")
+            .and_then(|t| t.as_str())
+            .is_some_and(|t| CONVERSATION_TYPES.contains(&t))
+        {
             return false;
         }
         if let (Some(want), Some(got)) = (session_id, v.get("sessionId")) {
@@ -132,9 +155,9 @@ const TRAILER_MAX_BYTES: u64 = 64 * 1024;
 /// [`is_metadata_only`] for a file, read only when it is small enough to be a trailer.
 pub fn is_trailer_file(path: &Path, session_id: Option<&str>) -> bool {
     match std::fs::metadata(path) {
-        Ok(m) if m.len() <= TRAILER_MAX_BYTES => {
-            std::fs::read_to_string(path).map(|t| is_metadata_only(&t, session_id)).unwrap_or(false)
-        }
+        Ok(m) if m.len() <= TRAILER_MAX_BYTES => std::fs::read_to_string(path)
+            .map(|t| is_metadata_only(&t, session_id))
+            .unwrap_or(false),
         _ => false,
     }
 }
@@ -158,16 +181,24 @@ pub fn locate_claude(config_dirs: &[PathBuf], id: &str) -> Option<Located> {
     let name = format!("{id}.jsonl");
     let mut best: Option<Located> = None;
     for config in config_dirs {
-        let Ok(entries) = std::fs::read_dir(config.join("projects")) else { continue };
+        let Ok(entries) = std::fs::read_dir(config.join("projects")) else {
+            continue;
+        };
         for e in entries.flatten() {
             let path = e.path().join(&name);
-            let Ok(meta) = std::fs::metadata(&path) else { continue };
+            let Ok(meta) = std::fs::metadata(&path) else {
+                continue;
+            };
             if !meta.is_file() || is_trailer_file(&path, Some(id)) {
                 continue;
             }
             let modified = meta.modified().ok();
             if best.as_ref().is_none_or(|b| modified > b.modified) {
-                best = Some(Located { path, config_dir: config.clone(), modified });
+                best = Some(Located {
+                    path,
+                    config_dir: config.clone(),
+                    modified,
+                });
             }
         }
     }
@@ -180,7 +211,13 @@ fn cwds_newest_first(text: &str) -> Vec<String> {
     text.lines()
         .rev()
         .filter(|l| l.contains("\"cwd\""))
-        .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok()?.get("cwd")?.as_str().map(str::to_string))
+        .filter_map(|l| {
+            serde_json::from_str::<serde_json::Value>(l)
+                .ok()?
+                .get("cwd")?
+                .as_str()
+                .map(str::to_string)
+        })
         .filter(|c| !c.is_empty() && seen.insert(c.clone()))
         .collect()
 }
@@ -188,7 +225,9 @@ fn cwds_newest_first(text: &str) -> Vec<String> {
 /// **The folder a record was made in**: its newest `cwd` that still exists as a folder. A record filed under a
 /// folder that is gone cannot be resumed from it.
 pub fn record_cwd(text: &str) -> Option<String> {
-    cwds_newest_first(text).into_iter().find(|c| Path::new(c).is_dir())
+    cwds_newest_first(text)
+        .into_iter()
+        .find(|c| Path::new(c).is_dir())
 }
 
 /// `<repo>/.claude/worktrees/<name>/…` → `<repo>`; anything else unchanged. Textual, so it works after the worktree
@@ -226,7 +265,9 @@ pub fn copy_target_cwd(text: &str, fallback: Option<&str>) -> Option<(String, Ta
             return Some((root, TargetReason::RepoRoot));
         }
     }
-    fallback.filter(|f| Path::new(f).is_dir()).map(|f| (f.to_string(), TargetReason::Fallback))
+    fallback
+        .filter(|f| Path::new(f).is_dir())
+        .map(|f| (f.to_string(), TargetReason::Fallback))
 }
 
 /// **The record without its remote-control bridge lines**, and how many were left out. A `bridge-session` entry
@@ -244,7 +285,9 @@ pub fn without_bridge(text: &str) -> (String, usize) {
             let bridge = l.contains("\"bridge-session\"")
                 && serde_json::from_str::<serde_json::Value>(l)
                     .ok()
-                    .is_some_and(|v| v.get("type").and_then(|t| t.as_str()) == Some("bridge-session"));
+                    .is_some_and(|v| {
+                        v.get("type").and_then(|t| t.as_str()) == Some("bridge-session")
+                    });
             removed += bridge as usize;
             !bridge
         })
@@ -288,12 +331,22 @@ pub struct Copied {
 /// bridge lines. The record is written beside and renamed over, so a reader never sees half of it. Refuses a record
 /// already there unless `overwrite` (cctabs refuses without `--force`; the monorepo overwrote, which a move back to an
 /// account the session already ran under needs). Always a copy: the original stays.
-pub fn copy_record(record: &Path, cwd: &str, target_projects: &Path, overwrite: bool) -> std::io::Result<Copied> {
+pub fn copy_record(
+    record: &Path,
+    cwd: &str,
+    target_projects: &Path,
+    overwrite: bool,
+) -> std::io::Result<Copied> {
     let dir = target_projects.join(project_slug(cwd));
-    let name = record.file_name().ok_or_else(|| std::io::Error::other("no file name"))?;
+    let name = record
+        .file_name()
+        .ok_or_else(|| std::io::Error::other("no file name"))?;
     let to = dir.join(name);
     if to.exists() && !overwrite {
-        return Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, format!("{} already exists", to.display())));
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            format!("{} already exists", to.display()),
+        ));
     }
     std::fs::create_dir_all(&dir)?;
     let text = std::fs::read_to_string(record)?;
@@ -302,42 +355,74 @@ pub fn copy_record(record: &Path, cwd: &str, target_projects: &Path, overwrite: 
     std::fs::write(&tmp, kept)?;
     std::fs::rename(&tmp, &to)?;
     let sidecar = sidecar_of(record);
-    let sidecar_files = if sidecar.is_dir() { copy_dir(&sidecar, &sidecar_of(&to))? } else { 0 };
-    Ok(Copied { path: to, sidecar_files, bridge_lines_removed: removed })
+    let sidecar_files = if sidecar.is_dir() {
+        copy_dir(&sidecar, &sidecar_of(&to))?
+    } else {
+        0
+    };
+    Ok(Copied {
+        path: to,
+        sidecar_files,
+        bridge_lines_removed: removed,
+    })
 }
 
 /// **The Codex rollout whose opening contains `needle`**, written since `since` (unix seconds): searched in
 /// `<sessions_root>/YYYY/MM/DD/rollout-*.jsonl` for the days around `since` and `now`, in UTC and local time. Only the
 /// first 2 MB of each file is read. `None` when none does, or when more than one does (refused, never chosen between).
-pub fn find_codex_rollout(sessions_root: &Path, needle: &str, since: i64, now: i64) -> Option<PathBuf> {
+pub fn find_codex_rollout(
+    sessions_root: &Path,
+    needle: &str,
+    since: i64,
+    now: i64,
+) -> Option<PathBuf> {
     use chrono::{Datelike, TimeZone};
     use std::io::Read;
     const HEAD: u64 = 2 * 1024 * 1024;
     let mut days: Vec<PathBuf> = Vec::new();
     for t in [since - 86_400, since, now] {
-        let utc = chrono::Utc.timestamp_opt(t, 0).single().map(|d| (d.year(), d.month(), d.day()));
-        let local = chrono::Local.timestamp_opt(t, 0).single().map(|d| (d.year(), d.month(), d.day()));
+        let utc = chrono::Utc
+            .timestamp_opt(t, 0)
+            .single()
+            .map(|d| (d.year(), d.month(), d.day()));
+        let local = chrono::Local
+            .timestamp_opt(t, 0)
+            .single()
+            .map(|d| (d.year(), d.month(), d.day()));
         for (y, m, d) in [utc, local].into_iter().flatten() {
-            let dir = sessions_root.join(format!("{y:04}")).join(format!("{m:02}")).join(format!("{d:02}"));
+            let dir = sessions_root
+                .join(format!("{y:04}"))
+                .join(format!("{m:02}"))
+                .join(format!("{d:02}"));
             if !days.contains(&dir) {
                 days.push(dir);
             }
         }
     }
-    let since_time = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs((since - 120).max(0) as u64);
+    let since_time =
+        SystemTime::UNIX_EPOCH + std::time::Duration::from_secs((since - 120).max(0) as u64);
     let mut found = Vec::new();
     for dir in days {
-        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
         for e in entries.flatten() {
             let name = e.file_name().to_string_lossy().to_string();
             if !name.starts_with("rollout-") || !name.ends_with(".jsonl") {
                 continue;
             }
-            if e.metadata().and_then(|m| m.modified()).map(|m| m < since_time).unwrap_or(true) {
+            if e.metadata()
+                .and_then(|m| m.modified())
+                .map(|m| m < since_time)
+                .unwrap_or(true)
+            {
                 continue;
             }
             let mut head = Vec::new();
-            if std::fs::File::open(e.path()).and_then(|f| f.take(HEAD).read_to_end(&mut head)).is_err() {
+            if std::fs::File::open(e.path())
+                .and_then(|f| f.take(HEAD).read_to_end(&mut head))
+                .is_err()
+            {
                 continue;
             }
             if String::from_utf8_lossy(&head).contains(needle) {
@@ -354,11 +439,23 @@ mod tests {
 
     #[test]
     fn a_slug_is_every_non_alphanumeric_utf16_unit_as_a_dash() {
-        assert_eq!(project_slug("/Users/motin/Dev/Projects/Gapminder"), "-Users-motin-Dev-Projects-Gapminder");
-        assert_eq!(project_slug("/Users/motin/Agent Herder"), "-Users-motin-Agent-Herder");
-        assert_eq!(project_slug("/Users/me/Remember This"), "-Users-me-Remember-This");
+        assert_eq!(
+            project_slug("/Users/motin/Dev/Projects/Gapminder"),
+            "-Users-motin-Dev-Projects-Gapminder"
+        );
+        assert_eq!(
+            project_slug("/Users/motin/Agent Herder"),
+            "-Users-motin-Agent-Herder"
+        );
+        assert_eq!(
+            project_slug("/Users/me/Remember This"),
+            "-Users-me-Remember-This"
+        );
         // Read off this Mac's ~/.claude-gapminder/projects, 13 Dec 2026.
-        assert_eq!(project_slug("/Users/motin/Revenue Magnet · Builders"), "-Users-motin-Revenue-Magnet---Builders");
+        assert_eq!(
+            project_slug("/Users/motin/Revenue Magnet · Builders"),
+            "-Users-motin-Revenue-Magnet---Builders"
+        );
         assert_eq!(
             project_slug("/Users/motin/Dev/Projects/the-resistance/rememberthis.ai/.claude/worktrees/mmm-dev"),
             "-Users-motin-Dev-Projects-the-resistance-rememberthis-ai--claude-worktrees-mmm-dev"
@@ -379,14 +476,24 @@ mod tests {
         let s = project_slug(&p);
         assert_eq!(s.len(), 207);
         assert!(s.ends_with("-bbbbbbbbbbbbbbbbbbb-86qfkj"), "{s}");
-        assert_eq!(project_slug(&"a".repeat(200)), "a".repeat(200), "200 exactly is not cut");
+        assert_eq!(
+            project_slug(&"a".repeat(200)),
+            "a".repeat(200),
+            "200 exactly is not cut"
+        );
     }
 
     #[test]
     fn the_persons_own_projects_are_under_dot_claude() {
         let h = Path::new("/Users/a");
-        assert_eq!(projects_root(h, None), PathBuf::from("/Users/a/.claude/projects"));
-        assert_eq!(projects_root(h, Some(Path::new("/Users/a/.claude-x"))), PathBuf::from("/Users/a/.claude-x/projects"));
+        assert_eq!(
+            projects_root(h, None),
+            PathBuf::from("/Users/a/.claude/projects")
+        );
+        assert_eq!(
+            projects_root(h, Some(Path::new("/Users/a/.claude-x"))),
+            PathBuf::from("/Users/a/.claude-x/projects")
+        );
     }
 
     #[test]
@@ -396,8 +503,19 @@ mod tests {
         std::fs::create_dir_all(h.join(".claude-dal")).unwrap();
         std::fs::create_dir_all(h.join(".claude-Not ok")).unwrap();
         let env = h.join(".claude-dal").to_string_lossy().into_owned();
-        let got = claude_config_dirs(h, Some(&env), &[PathBuf::from("/work/claude-x"), h.join(".claude")]);
-        assert_eq!(got, vec![h.join(".claude-dal"), h.join(".claude"), PathBuf::from("/work/claude-x")]);
+        let got = claude_config_dirs(
+            h,
+            Some(&env),
+            &[PathBuf::from("/work/claude-x"), h.join(".claude")],
+        );
+        assert_eq!(
+            got,
+            vec![
+                h.join(".claude-dal"),
+                h.join(".claude"),
+                PathBuf::from("/work/claude-x")
+            ]
+        );
     }
 
     #[test]
@@ -407,11 +525,18 @@ mod tests {
         let id = "6bfb9369-dc0c-4bb3-a77b-8437e42655bd";
         std::fs::create_dir_all(a.join("projects/-w-other")).unwrap();
         std::fs::write(a.join("projects/-w-other/newer.jsonl"), "{}").unwrap();
-        assert_eq!(locate_claude(&[a.clone(), b.clone()], id), None, "no file named by the id: unknown, never the newest");
+        assert_eq!(
+            locate_claude(&[a.clone(), b.clone()], id),
+            None,
+            "no file named by the id: unknown, never the newest"
+        );
         assert_eq!(locate_claude(std::slice::from_ref(&a), "../x"), None);
 
-        let conv = format!("{{\"type\":\"user\",\"sessionId\":\"{id}\",\"message\":{{\"content\":\"hi\"}}}}\n");
-        let trailer = format!("{{\"type\":\"custom-title\",\"customTitle\":\"t\",\"sessionId\":\"{id}\"}}\n");
+        let conv = format!(
+            "{{\"type\":\"user\",\"sessionId\":\"{id}\",\"message\":{{\"content\":\"hi\"}}}}\n"
+        );
+        let trailer =
+            format!("{{\"type\":\"custom-title\",\"customTitle\":\"t\",\"sessionId\":\"{id}\"}}\n");
         std::fs::create_dir_all(a.join("projects/-w-site")).unwrap();
         std::fs::create_dir_all(b.join("projects/-w-site")).unwrap();
         let old = a.join(format!("projects/-w-site/{id}.jsonl"));
@@ -429,7 +554,11 @@ mod tests {
         set(&old, 1_000);
         set(&new, 2_000);
         let got = locate_claude(&[a.clone(), b.clone()], id).unwrap();
-        assert_eq!((got.path.clone(), got.config_dir.clone()), (new.clone(), b.clone()), "the newest copy");
+        assert_eq!(
+            (got.path.clone(), got.config_dir.clone()),
+            (new.clone(), b.clone()),
+            "the newest copy"
+        );
         // The account it moved out of gets a trailer, newer than everything: still not the session.
         std::fs::write(&new, &trailer).unwrap();
         set(&new, 3_000);
@@ -439,10 +568,22 @@ mod tests {
     #[test]
     fn a_trailer_is_metadata_naming_only_its_session() {
         let id = "s1";
-        assert!(is_metadata_only("{\"type\":\"custom-title\",\"sessionId\":\"s1\"}\n{\"type\":\"agent-name\"}\n", Some(id)));
+        assert!(is_metadata_only(
+            "{\"type\":\"custom-title\",\"sessionId\":\"s1\"}\n{\"type\":\"agent-name\"}\n",
+            Some(id)
+        ));
         assert!(!is_metadata_only("{\"type\":\"user\"}\n", Some(id)));
-        assert!(!is_metadata_only("{\"type\":\"custom-title\",\"sessionId\":\"s2\"}\n", Some(id)), "another session's");
-        assert!(!is_metadata_only("{\"type\":\"custom-title\"}\nnot json\n", Some(id)), "damaged: never a stub");
+        assert!(
+            !is_metadata_only(
+                "{\"type\":\"custom-title\",\"sessionId\":\"s2\"}\n",
+                Some(id)
+            ),
+            "another session's"
+        );
+        assert!(
+            !is_metadata_only("{\"type\":\"custom-title\"}\nnot json\n", Some(id)),
+            "damaged: never a stub"
+        );
         assert!(!is_metadata_only("\n", Some(id)), "empty is not a trailer");
     }
 
@@ -453,12 +594,25 @@ mod tests {
         let gone_wt = format!("{repo}/.claude/worktrees/gone");
         let line = |cwd: &str| serde_json::json!({"type": "user", "cwd": cwd}).to_string();
         let text = [line(&repo), line("/no/such/folder")].join("\n");
-        assert_eq!(record_cwd(&text).as_deref(), Some(repo.as_str()), "the newest that exists");
-        assert_eq!(copy_target_cwd(&text, None), Some((repo.clone(), TargetReason::RecordedCwd)));
+        assert_eq!(
+            record_cwd(&text).as_deref(),
+            Some(repo.as_str()),
+            "the newest that exists"
+        );
+        assert_eq!(
+            copy_target_cwd(&text, None),
+            Some((repo.clone(), TargetReason::RecordedCwd))
+        );
         let only_gone = line(&gone_wt);
         assert_eq!(record_cwd(&only_gone), None);
-        assert_eq!(copy_target_cwd(&only_gone, None), Some((repo.clone(), TargetReason::RepoRoot)));
-        assert_eq!(copy_target_cwd(&line("/no/such"), Some(&repo)), Some((repo.clone(), TargetReason::Fallback)));
+        assert_eq!(
+            copy_target_cwd(&only_gone, None),
+            Some((repo.clone(), TargetReason::RepoRoot))
+        );
+        assert_eq!(
+            copy_target_cwd(&line("/no/such"), Some(&repo)),
+            Some((repo.clone(), TargetReason::Fallback))
+        );
         assert_eq!(copy_target_cwd(&line("/no/such"), Some("/also/not")), None);
         assert_eq!(repo_root_of("C:\\r\\.claude\\worktrees\\x\\sub"), "C:\\r");
     }
@@ -477,18 +631,38 @@ mod tests {
         std::fs::write(&rec, lines.join("\n")).unwrap();
         std::fs::create_dir_all(src.path().join("abc/subagents")).unwrap();
         std::fs::write(src.path().join("abc/subagents/agent-1.jsonl"), "{}").unwrap();
-        assert_eq!(record_cwd(&std::fs::read_to_string(&rec).unwrap()).as_deref(), Some(cwd.as_str()));
+        assert_eq!(
+            record_cwd(&std::fs::read_to_string(&rec).unwrap()).as_deref(),
+            Some(cwd.as_str())
+        );
 
         let target = tempfile::tempdir().unwrap();
         let c = copy_record(&rec, &cwd, target.path(), false).unwrap();
-        assert_eq!(c.path, target.path().join(project_slug(&cwd)).join("abc.jsonl"));
+        assert_eq!(
+            c.path,
+            target.path().join(project_slug(&cwd)).join("abc.jsonl")
+        );
         assert_eq!((c.sidecar_files, c.bridge_lines_removed), (1, 1));
         let copied = std::fs::read_to_string(&c.path).unwrap();
-        assert_eq!(copied.lines().count(), 2, "the bridge line is left behind: {copied}");
-        assert!(copied.contains("bridge-session is a word"), "only the bridge record, not a line that mentions it");
-        assert!(sidecar_of(&c.path).join("subagents/agent-1.jsonl").is_file());
+        assert_eq!(
+            copied.lines().count(),
+            2,
+            "the bridge line is left behind: {copied}"
+        );
+        assert!(
+            copied.contains("bridge-session is a word"),
+            "only the bridge record, not a line that mentions it"
+        );
+        assert!(sidecar_of(&c.path)
+            .join("subagents/agent-1.jsonl")
+            .is_file());
         assert!(rec.is_file(), "the original stays");
-        assert_eq!(copy_record(&rec, &cwd, target.path(), false).unwrap_err().kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(
+            copy_record(&rec, &cwd, target.path(), false)
+                .unwrap_err()
+                .kind(),
+            std::io::ErrorKind::AlreadyExists
+        );
         assert!(copy_record(&rec, &cwd, target.path(), true).is_ok());
     }
 
@@ -497,16 +671,40 @@ mod tests {
         use chrono::Datelike;
         let root = tempfile::tempdir().unwrap();
         let today = chrono::Local::now();
-        let dir = root.path().join(format!("{:04}/{:02}/{:02}", today.year(), today.month(), today.day()));
+        let dir = root.path().join(format!(
+            "{:04}/{:02}/{:02}",
+            today.year(),
+            today.month(),
+            today.day()
+        ));
         std::fs::create_dir_all(&dir).unwrap();
         let session = "rm-dreamer-growth-round--kiln-v1-42";
-        std::fs::write(dir.join("rollout-a.jsonl"), "{\"type\":\"session_meta\"}\n{\"text\":\"someone else\"}\n").unwrap();
+        std::fs::write(
+            dir.join("rollout-a.jsonl"),
+            "{\"type\":\"session_meta\"}\n{\"text\":\"someone else\"}\n",
+        )
+        .unwrap();
         let now = chrono::Utc::now().timestamp();
         assert_eq!(find_codex_rollout(root.path(), session, now, now), None);
         let ours = dir.join("rollout-b.jsonl");
-        std::fs::write(&ours, format!("{{\"text\":\"touch /tmp/rememberthis-sessions/{session}.done\"}}\n")).unwrap();
-        assert_eq!(find_codex_rollout(root.path(), session, now, now), Some(ours));
-        std::fs::write(dir.join("rollout-c.jsonl"), format!("{{\"text\":\"{session}\"}}\n")).unwrap();
-        assert_eq!(find_codex_rollout(root.path(), session, now, now), None, "two rollouts name it: unknown");
+        std::fs::write(
+            &ours,
+            format!("{{\"text\":\"touch /tmp/rememberthis-sessions/{session}.done\"}}\n"),
+        )
+        .unwrap();
+        assert_eq!(
+            find_codex_rollout(root.path(), session, now, now),
+            Some(ours)
+        );
+        std::fs::write(
+            dir.join("rollout-c.jsonl"),
+            format!("{{\"text\":\"{session}\"}}\n"),
+        )
+        .unwrap();
+        assert_eq!(
+            find_codex_rollout(root.path(), session, now, now),
+            None,
+            "two rollouts name it: unknown"
+        );
     }
 }

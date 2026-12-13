@@ -103,11 +103,17 @@ pub struct LimitNotice {
 pub fn claude_read_limit(pane: &str, now: NaiveDateTime) -> Option<LimitNotice> {
     let line = pane.lines().rev().take(40).find(|l| {
         let ll = l.to_lowercase();
-        (ll.contains("hit your") || ll.contains("reached your") || ll.contains("usage limit reached"))
+        (ll.contains("hit your")
+            || ll.contains("reached your")
+            || ll.contains("usage limit reached"))
             && ll.contains("limit")
             && ll.contains("reset")
     })?;
-    let message = line.trim().trim_start_matches(['⎿', '⚠']).trim().to_string();
+    let message = line
+        .trim()
+        .trim_start_matches(['⎿', '⚠'])
+        .trim()
+        .to_string();
     let resets_at = parse_reset_time(&message, now);
     Some(LimitNotice { message, resets_at })
 }
@@ -122,7 +128,11 @@ pub fn claude_read_limit_now(pane: &str) -> Option<LimitNotice> {
 pub fn parse_reset_time(msg: &str, now: NaiveDateTime) -> Option<NaiveDateTime> {
     let lower = msg.to_lowercase();
     let idx = lower.find("reset")?;
-    let tok = lower[idx..].split_whitespace().skip(1).find(|t| t.ends_with("am") || t.ends_with("pm"))?.to_string();
+    let tok = lower[idx..]
+        .split_whitespace()
+        .skip(1)
+        .find(|t| t.ends_with("am") || t.ends_with("pm"))?
+        .to_string();
     let (pm, hm) = match tok.strip_suffix("pm") {
         Some(s) => (true, s),
         None => (false, tok.strip_suffix("am")?),
@@ -133,7 +143,8 @@ pub fn parse_reset_time(msg: &str, now: NaiveDateTime) -> Option<NaiveDateTime> 
     let h24 = (h % 12) + if pm { 12 } else { 0 };
     // ⛔ A weekly limit names its day: read as "the next 12pm" it was a day early.
     if let Some((month, day)) = month_day_before(&lower[idx..], &tok) {
-        let this_year = chrono::NaiveDate::from_ymd_opt(now.year(), month, day)?.and_hms_opt(h24, m, 0)?;
+        let this_year =
+            chrono::NaiveDate::from_ymd_opt(now.year(), month, day)?.and_hms_opt(h24, m, 0)?;
         return if this_year < now - chrono::Duration::days(1) {
             chrono::NaiveDate::from_ymd_opt(now.year() + 1, month, day)?.and_hms_opt(h24, m, 0)
         } else {
@@ -150,14 +161,20 @@ pub fn parse_reset_time(msg: &str, now: NaiveDateTime) -> Option<NaiveDateTime> 
 /// `dec 14 at 12pm` → (12, 14): an English month name (or its first three letters) and a day, between "reset" and the
 /// time token.
 fn month_day_before(from_reset: &str, time_tok: &str) -> Option<(u32, u32)> {
-    const MONTHS: [&str; 12] = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+    const MONTHS: [&str; 12] = [
+        "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
+    ];
     let before = &from_reset[..from_reset.find(time_tok)?];
     let words: Vec<&str> = before.split_whitespace().collect();
     words.windows(2).find_map(|w| {
         let m = w[0].trim_matches(|c: char| !c.is_alphabetic());
-        let month =
-            MONTHS.iter().position(|p| m.len() >= 3 && p.starts_with(&m[..3]) && (m.len() == 3 || m.starts_with(p)))?;
-        let d: u32 = w[1].trim_end_matches(|c: char| !c.is_ascii_digit()).parse().ok()?;
+        let month = MONTHS.iter().position(|p| {
+            m.len() >= 3 && p.starts_with(&m[..3]) && (m.len() == 3 || m.starts_with(p))
+        })?;
+        let d: u32 = w[1]
+            .trim_end_matches(|c: char| !c.is_ascii_digit())
+            .parse()
+            .ok()?;
         (1..=31).contains(&d).then_some((month as u32 + 1, d))
     })
 }
@@ -167,7 +184,9 @@ fn month_day_before(from_reset: &str, time_tok: &str) -> Option<(u32, u32)> {
 /// 1:29 AM.` `None` when the message names no time.
 pub fn limit_reset_words(message: &str) -> Option<String> {
     let lower = message.to_lowercase();
-    let at = ["try again at ", "resets at ", "resets "].iter().find_map(|k| lower.find(k).map(|i| i + k.len()))?;
+    let at = ["try again at ", "resets at ", "resets "]
+        .iter()
+        .find_map(|k| lower.find(k).map(|i| i + k.len()))?;
     let rest = &message[at..];
     let end = rest.find(['·', '\n', '|']).unwrap_or(rest.len());
     let words = rest[..end].trim().trim_end_matches('.').trim();
@@ -177,7 +196,10 @@ pub fn limit_reset_words(message: &str) -> Option<String> {
 /// *"Continuing automatically at Dec 14 at 12pm · esc to cancel"*: Claude Code waits out the limit itself.
 pub fn claude_waits_out_limit(pane: &str) -> bool {
     let pane = strip_ansi(pane);
-    pane.lines().rev().take(15).any(|l| l.to_lowercase().contains("continuing automatically at"))
+    pane.lines()
+        .rev()
+        .take(15)
+        .any(|l| l.to_lowercase().contains("continuing automatically at"))
 }
 
 /// **The digit of the limit menu's *Wait here, then continue automatically* row**, read off the pane, never a fixed
@@ -192,7 +214,16 @@ pub fn claude_limit_wait_key(pane: &str) -> Option<String> {
         let t = l.trim_start().trim_start_matches('❯').trim_start();
         let (digit, rest) = t.split_once(". ")?;
         let lower = rest.to_lowercase();
-        let buys = ["credit", "purchase", "buy", "upgrade", "extra usage", "overage"].iter().any(|w| lower.contains(w));
+        let buys = [
+            "credit",
+            "purchase",
+            "buy",
+            "upgrade",
+            "extra usage",
+            "overage",
+        ]
+        .iter()
+        .any(|w| lower.contains(w));
         (digit.len() == 1
             && digit.chars().all(|c| c.is_ascii_digit())
             && !buys
@@ -225,7 +256,10 @@ mod tests {
     use chrono::{NaiveDate, Timelike};
 
     fn at(y: i32, mo: u32, d: u32, h: u32, mi: u32) -> NaiveDateTime {
-        NaiveDate::from_ymd_opt(y, mo, d).unwrap().and_hms_opt(h, mi, 0).unwrap()
+        NaiveDate::from_ymd_opt(y, mo, d)
+            .unwrap()
+            .and_hms_opt(h, mi, 0)
+            .unwrap()
     }
 
     /// Claude Code 2.1.260 under psmux, Windows VM, 2026-09-04: a session with no credentials.
@@ -275,11 +309,15 @@ mod tests {
         ] {
             assert!(claude_reads_signed_out(pane), "missed: {pane}");
         }
-        assert!(!claude_reads_signed_out("Revolut says your session has expired — sign in again in Chrome?"));
+        assert!(!claude_reads_signed_out(
+            "Revolut says your session has expired — sign in again in Chrome?"
+        ));
         let expired = "Failed to authenticate: OAuth session expired and could not be refreshed";
         assert!(claude_reads_login_expired(expired));
         assert!(!claude_reads_login_expired(ONE_SHOT_STDOUT));
-        assert!(!claude_reads_login_expired("Revolut says your session has expired — sign in again in Chrome?"));
+        assert!(!claude_reads_login_expired(
+            "Revolut says your session has expired — sign in again in Chrome?"
+        ));
     }
 
     #[test]
@@ -315,9 +353,14 @@ mod tests {
     fn a_weekly_limit_is_read_in_all_three_shapes_with_its_day() {
         let now = at(2026, 12, 13, 18, 0);
         for pane in [WEEKLY_LINE, WEEKLY_MENU, WEEKLY_WAITING] {
-            let n = claude_read_limit(pane, now).unwrap_or_else(|| panic!("no limit read in {pane}"));
+            let n =
+                claude_read_limit(pane, now).unwrap_or_else(|| panic!("no limit read in {pane}"));
             assert_eq!(n.resets_at, Some(at(2026, 12, 14, 12, 0)), "{}", n.message);
-            assert!(!n.message.starts_with('⎿') && !n.message.starts_with('⚠'), "{}", n.message);
+            assert!(
+                !n.message.starts_with('⎿') && !n.message.starts_with('⚠'),
+                "{}",
+                n.message
+            );
         }
     }
 
@@ -325,14 +368,26 @@ mod tests {
     fn the_limit_menu_is_answered_with_its_wait_row_and_never_credits() {
         assert_eq!(claude_limit_wait_key(WEEKLY_MENU).as_deref(), Some("2"));
         assert_eq!(claude_limit_wait_key(WEEKLY_LINE), None, "no menu up");
-        assert_eq!(claude_limit_wait_key(WEEKLY_WAITING), None, "already waiting");
+        assert_eq!(
+            claude_limit_wait_key(WEEKLY_WAITING),
+            None,
+            "already waiting"
+        );
         let moved = WEEKLY_MENU
-            .replace("1. Stop and wait for limit to reset", "1. Switch to usage credits")
-            .replace("3. Switch to usage credits", "3. Stop and wait for limit to reset")
+            .replace(
+                "1. Stop and wait for limit to reset",
+                "1. Switch to usage credits",
+            )
+            .replace(
+                "3. Switch to usage credits",
+                "3. Stop and wait for limit to reset",
+            )
             .replace("2. Wait here", "4. Wait here");
         assert_eq!(claude_limit_wait_key(&moved).as_deref(), Some("4"));
-        let paid = WEEKLY_MENU
-            .replace("2. Wait here, then continue automatically", "2. Wait here, then continue automatically with extra usage");
+        let paid = WEEKLY_MENU.replace(
+            "2. Wait here, then continue automatically",
+            "2. Wait here, then continue automatically with extra usage",
+        );
         assert_eq!(claude_limit_wait_key(&paid), None);
     }
 
@@ -344,9 +399,15 @@ mod tests {
 
     #[test]
     fn a_dated_reset_in_january_read_in_december_is_next_years() {
-        assert_eq!(parse_reset_time("resets Jan 2 at 9am", at(2026, 12, 13, 18, 0)), Some(at(2027, 1, 2, 9, 0)));
+        assert_eq!(
+            parse_reset_time("resets Jan 2 at 9am", at(2026, 12, 13, 18, 0)),
+            Some(at(2027, 1, 2, 9, 0))
+        );
         // Read the evening after it passed (within a day): still this year's.
-        assert_eq!(parse_reset_time("resets Dec 14 at 12pm", at(2026, 12, 14, 20, 0)), Some(at(2026, 12, 14, 12, 0)));
+        assert_eq!(
+            parse_reset_time("resets Dec 14 at 12pm", at(2026, 12, 14, 20, 0)),
+            Some(at(2026, 12, 14, 12, 0))
+        );
     }
 
     #[test]
@@ -355,16 +416,28 @@ mod tests {
         let n = claude_read_limit(pane, at(2026, 12, 13, 18, 0)).expect("limit not read");
         assert!(n.message.contains("hit your usage limit"));
         assert_eq!(n.resets_at, Some(at(2026, 12, 13, 20, 50)));
-        assert_eq!(claude_read_limit(pane, at(2026, 12, 13, 21, 0)).unwrap().resets_at, Some(at(2026, 12, 14, 20, 50)));
+        assert_eq!(
+            claude_read_limit(pane, at(2026, 12, 13, 21, 0))
+                .unwrap()
+                .resets_at,
+            Some(at(2026, 12, 14, 20, 50))
+        );
         // At the real clock too, as the monorepo's test does.
         let n = claude_read_limit_now(pane).unwrap();
         assert!(n.resets_at.unwrap() > chrono::Local::now().naive_local());
-        assert_eq!((n.resets_at.unwrap().hour(), n.resets_at.unwrap().minute()), (20, 50));
+        assert_eq!(
+            (n.resets_at.unwrap().hour(), n.resets_at.unwrap().minute()),
+            (20, 50)
+        );
     }
 
     #[test]
     fn an_unparseable_reset_is_none_and_not_now() {
-        let n = claude_read_limit("You've reached your session limit — it will reset soon", at(2026, 1, 1, 0, 0)).unwrap();
+        let n = claude_read_limit(
+            "You've reached your session limit — it will reset soon",
+            at(2026, 1, 1, 0, 0),
+        )
+        .unwrap();
         assert_eq!(n.resets_at, None);
     }
 
@@ -374,16 +447,25 @@ mod tests {
         assert!(claude_read_limit("● Reading a file\n● Editing another\n", now).is_none());
         assert!(claude_read_limit(LOGIN_MENU, now).is_none());
         let pane = "You've hit your usage limit · resets 3:00am\n● lots of work\nYou've hit your usage limit · resets 8:50pm\n";
-        assert!(claude_read_limit(pane, now).unwrap().message.contains("8:50pm"));
+        assert!(claude_read_limit(pane, now)
+            .unwrap()
+            .message
+            .contains("8:50pm"));
     }
 
     #[test]
     fn a_limit_message_gives_its_reset_words_verbatim() {
         let codex = "ERROR: You\u{2019}ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit \
                      https://chatgpt.com/settings/usage to purchase more credits or try again at Oct 20th, 2026 1:29 AM.";
-        assert_eq!(limit_reset_words(codex).as_deref(), Some("Oct 20th, 2026 1:29 AM"));
+        assert_eq!(
+            limit_reset_words(codex).as_deref(),
+            Some("Oct 20th, 2026 1:29 AM")
+        );
         let claude = "You've hit your usage limit \u{b7} resets 8:50pm (Europe/Helsinki)";
-        assert_eq!(limit_reset_words(claude).as_deref(), Some("8:50pm (Europe/Helsinki)"));
+        assert_eq!(
+            limit_reset_words(claude).as_deref(),
+            Some("8:50pm (Europe/Helsinki)")
+        );
         assert_eq!(limit_reset_words("You've hit your usage limit."), None);
     }
 
@@ -395,7 +477,10 @@ mod tests {
     fn a_moved_conversation_is_copied_and_continued_never_exited() {
         assert_eq!(claude_account_move_choice(BELONGS), Some("and continue"));
         assert_eq!(claude_account_move_choice(SHARES), Some("Continue"));
-        assert_eq!(claude_account_move_choice("\u{276f} 1. Yes\n  2. No\n"), None);
+        assert_eq!(
+            claude_account_move_choice("\u{276f} 1. Yes\n  2. No\n"),
+            None
+        );
     }
 
     #[test]

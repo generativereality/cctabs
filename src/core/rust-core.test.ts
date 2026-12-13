@@ -10,6 +10,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'fs'
 import { createRequire } from 'module'
+import { spawnSync } from 'child_process'
 import { tmpdir } from 'os'
 import { join, resolve } from 'path'
 import { accountNameProblem, defaultAccountConfigDir } from './account.js'
@@ -42,6 +43,15 @@ interface Core {
   codexReading(rollout: string, sessionId: string, codexHome?: string | null): any
   handoverText(engine: string, record: string, why: string, recordPath: string, budget?: number | null): string | null
   takeoverPrompt(handoverPath: string, fromCodex: boolean): string
+  presets(configToml: string | null, configLabel: string): any[]
+  places(
+    home: string,
+    configToml: string | null,
+    configLabel: string,
+    codexHome: string | null,
+    ollamaTags: string | null,
+    includeDebug: boolean,
+  ): any[]
 }
 
 const core: Core = built ? (createRequire(import.meta.url)(NODE_FILE) as Core) : (null as unknown as Core)
@@ -226,6 +236,65 @@ describe.skipIf(!built)('rust core vs TypeScript', () => {
         (scanCodexLines(noTotal)!.used / 475000) * 100,
         10,
       )
+    })
+  })
+
+  describe('backends', () => {
+    // backends.ts reads cctabs' config.toml under HOME at import, so the TypeScript side runs in a child with HOME
+    // pointed at a throwaway folder that holds the test's config.
+    const tsPresets = (home: string) => {
+      const script = `import { listBackendSpecs } from ${JSON.stringify(resolve(import.meta.dir, 'backends.ts'))};
+        console.log(JSON.stringify(listBackendSpecs()))`
+      const r = spawnSync(process.execPath, ['-e', script], { env: { ...process.env, HOME: home }, encoding: 'utf-8' })
+      if (r.status !== 0) throw new Error(r.stderr)
+      return JSON.parse(r.stdout) as Array<{ name: string; spec: any }>
+    }
+
+    it('reads and merges [backends.*] sections the way cctabs does', () => {
+      const dir = join(tmp, '.' + 'config', 'cctabs')
+      const configPath = join(dir, 'config.toml')
+      const text = [
+        '# a comment',
+        '[claude]',
+        'color = "green"',
+        '[backends.kimi]',
+        'color = "blue"',
+        '[backends.mine]',
+        'model = "m:1"',
+        'base_url = "http://h:1"',
+        'env_ANTHROPIC_AUTH_TOKEN = "t"',
+        'env_FOO = "a=b"',
+        'count = 3',
+        '[backends.client-x]',
+        `env_CLAUDE_CONFIG_DIR = "${join(tmp, 'client-x')}"`,
+        'description = "Client X"',
+      ].join('\n')
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(configPath, text)
+      const ts = tsPresets(tmp)
+      const rs = core.presets(text, configPath)
+      expect(rs.map((p) => p.name)).toEqual(ts.map((p) => p.name))
+      for (const [i, { spec }] of ts.entries()) {
+        expect(rs[i].env).toEqual(spec.env)
+        expect(rs[i].model).toBe(spec.model)
+        expect(rs[i].description ?? undefined).toBe(spec.description)
+        expect(rs[i].color ?? undefined).toBe(spec.color)
+      }
+    })
+
+    it('lists places: accounts with their preset, Codex, then installed Ollama models', () => {
+      mkdirSync(join(tmp, '.claude-work'), { recursive: true })
+      writeFileSync(join(tmp, '.claude-work', '.claude.json'), '{"oauthAccount":{"emailAddress":"w@example.org"}}')
+      mkdirSync(join(tmp, '.codex'), { recursive: true })
+      const text = `[backends.work]\nenv_CLAUDE_CONFIG_DIR = "${join(tmp, '.claude-work')}"\n`
+      const tags = '{"models":[{"name":"gpt-oss:20b"}]}'
+      const ps = core.places(tmp, text, 'cfg', null, tags, false)
+      expect(ps.slice(0, 3).map((p) => p.id)).toEqual(['claude:default', 'claude:work', 'codex'])
+      expect(ps[1]).toMatchObject({ preset: 'work', ready: true, email: 'w@example.org', kind: 'claude-account' })
+      expect(ps[2].ready).toBe(false)
+      expect(ps.find((p) => p.id === 'preset:gpt-oss')).toMatchObject({ kind: 'ollama-local', ready: true })
+      expect(ps.find((p) => p.id === 'preset:kimi')).toMatchObject({ kind: 'ollama-cloud', ready: false })
+      expect(ps.some((p) => p.id.endsWith('-tee'))).toBe(false)
     })
   })
 

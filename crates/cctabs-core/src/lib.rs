@@ -3,6 +3,7 @@
 //! every path given as an argument, so it behaves the same on macOS, Linux and Windows.
 //!
 //! - [`accounts`]: an account is its own config folder `~/.claude-<name>`; its name rule; whether it is signed in.
+//! - [`backends`]: places to run a session (Claude accounts, Codex, Ollama and other presets) from cctabs' config.
 //! - [`records`]: Claude Code's project folder slug, finding a session's record by id across accounts, the folder it
 //!   worked in, copying it into another account.
 //! - [`transcript`]: a record's last messages (Claude and Codex).
@@ -14,6 +15,7 @@
 //! versions disagreed.
 
 pub mod accounts;
+pub mod backends;
 pub mod handover;
 pub mod pane;
 pub mod quota;

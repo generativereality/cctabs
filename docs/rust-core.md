@@ -21,6 +21,7 @@ folders) is an argument, so the same code runs on macOS, Linux and Windows. Depe
 | `transcript` | A record's last messages (the agent's words and one line per tool call, never tool results), for Claude and Codex; `clip`, `tool_line`, `parse_iso`, reading a file's tail | `decisions/src/round_transcript.rs`, `decisions/src/naf_ask.rs` (`parse_iso`) | partly `src/core/transcript.ts` (`parseAssistantTurns` reads text only) |
 | `handover` | The summary one engine's session is given to carry on another engine's conversation, and the prompt it starts with | `decisions/src/handover.rs` (unchanged) | none |
 | `quota` | `Reading` / `Window` from Claude Code's statusline stdin JSON and from a Codex rollout's `token_count`; an account's current quota; the one-line pane status | `decisions/src/session_meter.rs` (the screen words `rows`, `banner`, `accounts` stay in the monorepo: they use its translations) | Codex context only: `scanCodexLines` in `src/core/context-usage.ts` |
+| `backends` | Places to run a session: cctabs' builtin presets and its `[backends.<name>]` config sections (same line parser, same merge over a builtin), then `places`: the person's own Claude account, every `~/.claude-<name>` account with the preset that points at it, folders only a preset names, Codex, then model presets (local Ollama, Ollama Cloud, other endpoints), each with the env to launch it and whether it is ready (signed in; model installed, from Ollama's `/api/tags`) | none (new: for the brand apps' *Continue on…* menus) | `src/core/backends.ts` (`listBackendSpecs`, `mergeBackendSpec`) |
 | `pane` | Signed out, login expired, the usage and weekly limit line and when it lifts, the limit menu's wait row, Claude Code is waiting out a limit, the two questions Claude Code asks about a conversation moved to another account, `strip_ansi` | `core-lib/src/integrations/claude/harness.rs`, `decisions/src/pane_link.rs` (`strip_ansi`) | none |
 
 Every function kept its monorepo tests, with the captured pane text and record lines beside them. Two API changes from
@@ -31,7 +32,7 @@ email address, replaced with `someone@example.org` because this repository is pu
 
 `crates/cctabs-core-node` is a napi-rs binding exposing a few of these under cctabs' names: `accountNameProblem`,
 `defaultAccountConfigDir`, `accountSignedIn`, `projectSlug`, `claudeConfigDirs`, `locateClaude`, `isMetadataOnly`,
-`recordCwd`, `copyTargetCwd`, `copyRecord`, `statuslineReading`, `codexReading`, `handoverText`, `takeoverPrompt`.
+`recordCwd`, `copyTargetCwd`, `copyRecord`, `statuslineReading`, `codexReading`, `handoverText`, `takeoverPrompt`, `presets`, `places`.
 It uses napi's `dyn-symbols` feature, which also lets `cargo test` link the crate's own tests without Node.
 
 How to run:
@@ -148,6 +149,30 @@ reading. Codex 0.164 writes `total_tokens` (measured in a real rollout), so they
 cctabs' fallback. cctabs rounds the percentage; `Reading` keeps the float. For Claude, the two read context from
 different sources (cctabs from the transcript's `usage` and the model's window; the monorepo from the statusline
 input's `used_percentage`), which only a statusline command receives.
+
+## Places to run, and resuming a conversation on Ollama
+
+`backends::places` is the one list both sides offer: cctabs for `-b <preset>`, the brand apps for *Continue on…*. An
+account folder and a preset pointing at it are one place (named by the account, carrying the preset); `anthropic` is the
+person's own account; the `*-tee` presets (a logging proxy on port 11500) are left out unless asked for. Ollama places
+are `ready` only when the caller passed Ollama's installed models and the preset's model is among them, so a menu can
+grey out the eleven builtin models nobody has pulled. The comparison test runs cctabs' `listBackendSpecs` in a child
+process with `HOME` on a throwaway config and gets the same presets, env and models.
+
+**Measured (13 Dec 2026, Claude Code 2.1.346, Ollama 0.40.21): a Claude Code conversation moves to Ollama and back by
+`--resume` alone.** A session started on the person's own account (Opus) read a file and answered with the word in it.
+Resumed with `ANTHROPIC_BASE_URL=http://localhost:11434` and `--model qwen3:0.6b`, the request carried the whole earlier
+conversation (8 messages: the tool call and its result, and Claude Code's `system`-role entries with `tool_addition` /
+`tool_removal` blocks), Ollama accepted it, and the 0.6B model gave the word from the conversation in 20 seconds without
+a tool call. Resumed back on the account, it answered with the word again. Two things a launcher has to do:
+
+- **Name the model when going back.** Resumed on the account without `--model`, Claude Code kept the session's last
+  model (`qwen3:0.6b`) and the API answered 404. A move to a Claude account passes its own `--model`.
+- Claude Code warns that it does not know an Ollama model's context window and assumes 1M tokens. Harmless for a
+  short conversation; a long one moved to a small local model will be cut by Ollama, not compacted by Claude Code.
+
+So for Claude Code, *Continue on Ollama* needs no handover: the same record, the place's env and model, `--resume`.
+A handover (`handover::handover_text`) is still what moves a conversation between Claude Code and Codex.
 
 ## How cctabs could load it
 

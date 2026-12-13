@@ -22,19 +22,28 @@ pub const RESERVED: [&str; 2] = ["anthropic", "default"];
 /// reserved name. A name is a TOML table key in cctabs' config and part of a folder name.
 pub fn account_name_problem(name: Option<&str>) -> Option<String> {
     let name = match name {
-        None | Some("") => return Some("An account name is required, e.g. `cctabs account add client-x`.".into()),
+        None | Some("") => {
+            return Some("An account name is required, e.g. `cctabs account add client-x`.".into())
+        }
         Some(n) => n,
     };
     let shape = name.len() <= 40
-        && name.chars().next().is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
-        && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+        && name
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+        && name
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
     if !shape {
         return Some(format!(
             "\"{name}\" can't be an account name: use lower-case letters, digits and dashes (e.g. client-x)."
         ));
     }
     if RESERVED.contains(&name) {
-        return Some(format!("\"{name}\" is the name of your own account's preset; pick another."));
+        return Some(format!(
+            "\"{name}\" is the name of your own account's preset; pick another."
+        ));
     }
     None
 }
@@ -81,13 +90,29 @@ pub struct SignIn {
 /// This reads the file, so it says "signed in" for a saved login the server no longer accepts; the pane phrases
 /// ([`crate::pane::claude_reads_login_expired`]) tell that case apart.
 pub fn signed_in_at(path: &Path) -> SignIn {
-    let none = SignIn { signed_in: false, email: None };
-    let Ok(text) = std::fs::read_to_string(path) else { return none };
+    let none = SignIn {
+        signed_in: false,
+        email: None,
+    };
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return none;
+    };
     let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
-    let Ok(v) = serde_json::from_str::<serde_json::Value>(text) else { return none };
-    let Some(acct) = v.get("oauthAccount").filter(|a| a.is_object()) else { return none };
-    let email = acct.get("emailAddress").and_then(|e| e.as_str()).filter(|e| !e.is_empty()).map(str::to_string);
-    SignIn { signed_in: true, email }
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(text) else {
+        return none;
+    };
+    let Some(acct) = v.get("oauthAccount").filter(|a| a.is_object()) else {
+        return none;
+    };
+    let email = acct
+        .get("emailAddress")
+        .and_then(|e| e.as_str())
+        .filter(|e| !e.is_empty())
+        .map(str::to_string);
+    SignIn {
+        signed_in: true,
+        email,
+    }
 }
 
 /// [`signed_in_at`] for a config folder (`None`: the person's own).
@@ -109,11 +134,21 @@ pub fn accounts_in(home: &Path) -> Vec<Account> {
         .map(|rd| {
             rd.flatten()
                 .filter(|e| e.path().is_dir())
-                .filter_map(|e| e.file_name().to_str().and_then(|n| n.strip_prefix(".claude-")).map(str::to_string))
+                .filter_map(|e| {
+                    e.file_name()
+                        .to_str()
+                        .and_then(|n| n.strip_prefix(".claude-"))
+                        .map(str::to_string)
+                })
                 .filter(|n| account_name_ok(n))
                 .map(|name| {
-                    let s = signed_in_at(&home.join(format!(".claude-{name}")).join(".claude.json"));
-                    Account { name, signed_in: s.signed_in, email: s.email }
+                    let s =
+                        signed_in_at(&home.join(format!(".claude-{name}")).join(".claude.json"));
+                    Account {
+                        name,
+                        signed_in: s.signed_in,
+                        email: s.email,
+                    }
                 })
                 .collect()
         })
@@ -125,7 +160,10 @@ pub fn accounts_in(home: &Path) -> Vec<Account> {
 /// **The account a config folder is**: none, or `<home>/.claude`, is [`DEFAULT_ACCOUNT`]; `<home>/.claude-<name>` is
 /// `<name>`; any other folder is its own last part (a `CLAUDE_CONFIG_DIR` somebody set by hand). Accepts `/` and `\`.
 pub fn account_of(config_dir: Option<&str>, home: &str) -> String {
-    let Some(dir) = config_dir.map(|d| d.trim().trim_end_matches(['/', '\\'])).filter(|d| !d.is_empty()) else {
+    let Some(dir) = config_dir
+        .map(|d| d.trim().trim_end_matches(['/', '\\']))
+        .filter(|d| !d.is_empty())
+    else {
         return DEFAULT_ACCOUNT.to_string();
     };
     let home = home.trim_end_matches(['/', '\\']);
@@ -147,28 +185,56 @@ mod tests {
     fn an_account_name_follows_cctabs_rule() {
         // The cases in cctabs' src/core/account.test.ts and the monorepo's session_hosts tests.
         assert_eq!(account_name_problem(Some("client-x")), None);
-        assert!(account_name_ok("gapfinder") && account_name_ok("client-x2") && account_name_ok("0x"));
-        for bad in ["", "Client X", "Gapfinder", "a.b", "-x", "x/y", "a/b", "default", "anthropic", "x y", "../x"] {
+        assert!(
+            account_name_ok("gapfinder") && account_name_ok("client-x2") && account_name_ok("0x")
+        );
+        for bad in [
+            "",
+            "Client X",
+            "Gapfinder",
+            "a.b",
+            "-x",
+            "x/y",
+            "a/b",
+            "default",
+            "anthropic",
+            "x y",
+            "../x",
+        ] {
             assert!(!account_name_ok(bad), "{bad:?}");
         }
         assert!(account_name_problem(None).unwrap().contains("required"));
-        assert!(account_name_problem(Some("anthropic")).unwrap().contains("your own account"));
+        assert!(account_name_problem(Some("anthropic"))
+            .unwrap()
+            .contains("your own account"));
         assert!(account_name_ok(&"a".repeat(40)) && !account_name_ok(&"a".repeat(41)));
     }
 
     #[test]
     fn an_accounts_folder_is_dot_claude_dash_name_in_home() {
         let home = Path::new("/Users/a");
-        assert_eq!(account_dir(home, "gapfinder"), Some(PathBuf::from("/Users/a/.claude-gapfinder")));
+        assert_eq!(
+            account_dir(home, "gapfinder"),
+            Some(PathBuf::from("/Users/a/.claude-gapfinder"))
+        );
         assert_eq!(account_dir(home, "../x"), None);
-        assert_eq!(default_account_config_dir(home, "x"), PathBuf::from("/Users/a/.claude-x"));
+        assert_eq!(
+            default_account_config_dir(home, "x"),
+            PathBuf::from("/Users/a/.claude-x")
+        );
     }
 
     #[test]
     fn the_persons_own_sign_in_is_beside_the_folder_and_an_accounts_is_inside_it() {
         let home = Path::new("/Users/a");
-        assert_eq!(state_file(home, None), PathBuf::from("/Users/a/.claude.json"));
-        assert_eq!(state_file(home, Some(Path::new("/Users/a/.claude"))), PathBuf::from("/Users/a/.claude.json"));
+        assert_eq!(
+            state_file(home, None),
+            PathBuf::from("/Users/a/.claude.json")
+        );
+        assert_eq!(
+            state_file(home, Some(Path::new("/Users/a/.claude"))),
+            PathBuf::from("/Users/a/.claude.json")
+        );
         assert_eq!(
             state_file(home, Some(Path::new("/Users/a/.claude-dal"))),
             PathBuf::from("/Users/a/.claude-dal/.claude.json")
@@ -181,16 +247,46 @@ mod tests {
         let d = home.path().join(".claude-x");
         std::fs::create_dir_all(&d).unwrap();
         let s = |h: &Path| account_signed_in(h, Some(&d));
-        assert_eq!(s(home.path()), SignIn { signed_in: false, email: None });
+        assert_eq!(
+            s(home.path()),
+            SignIn {
+                signed_in: false,
+                email: None
+            }
+        );
         std::fs::write(d.join(".claude.json"), r#"{"numStartups":1}"#).unwrap();
-        assert!(!s(home.path()).signed_in, "a folder that ran but never signed in");
+        assert!(
+            !s(home.path()).signed_in,
+            "a folder that ran but never signed in"
+        );
         std::fs::write(d.join(".claude.json"), r#"{"oauthAccount":{"id":"x"}}"#).unwrap();
-        assert_eq!(s(home.path()), SignIn { signed_in: true, email: None });
-        std::fs::write(d.join(".claude.json"), "\u{feff}{\"oauthAccount\":{\"emailAddress\":\"x@example.com\"}}").unwrap();
-        assert_eq!(s(home.path()).email.as_deref(), Some("x@example.com"), "a byte-order mark is skipped");
+        assert_eq!(
+            s(home.path()),
+            SignIn {
+                signed_in: true,
+                email: None
+            }
+        );
+        std::fs::write(
+            d.join(".claude.json"),
+            "\u{feff}{\"oauthAccount\":{\"emailAddress\":\"x@example.com\"}}",
+        )
+        .unwrap();
+        assert_eq!(
+            s(home.path()).email.as_deref(),
+            Some("x@example.com"),
+            "a byte-order mark is skipped"
+        );
         // The person's own: ~/.claude.json.
-        std::fs::write(home.path().join(".claude.json"), r#"{"oauthAccount":{"emailAddress":"me@example.com"}}"#).unwrap();
-        assert_eq!(account_signed_in(home.path(), None).email.as_deref(), Some("me@example.com"));
+        std::fs::write(
+            home.path().join(".claude.json"),
+            r#"{"oauthAccount":{"emailAddress":"me@example.com"}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            account_signed_in(home.path(), None).email.as_deref(),
+            Some("me@example.com")
+        );
     }
 
     #[test]
@@ -198,7 +294,11 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let signed = home.path().join(".claude-gapfinder");
         std::fs::create_dir_all(&signed).unwrap();
-        std::fs::write(signed.join(".claude.json"), r#"{"oauthAccount":{"emailAddress":"gap@example.com"}}"#).unwrap();
+        std::fs::write(
+            signed.join(".claude.json"),
+            r#"{"oauthAccount":{"emailAddress":"gap@example.com"}}"#,
+        )
+        .unwrap();
         std::fs::create_dir_all(home.path().join(".claude-client-x")).unwrap();
         std::fs::create_dir_all(home.path().join(".claude-Bad Name")).unwrap();
         std::fs::create_dir_all(home.path().join(".claude")).unwrap();
@@ -206,8 +306,16 @@ mod tests {
         assert_eq!(
             accounts_in(home.path()),
             vec![
-                Account { name: "client-x".into(), signed_in: false, email: None },
-                Account { name: "gapfinder".into(), signed_in: true, email: Some("gap@example.com".into()) },
+                Account {
+                    name: "client-x".into(),
+                    signed_in: false,
+                    email: None
+                },
+                Account {
+                    name: "gapfinder".into(),
+                    signed_in: true,
+                    email: Some("gap@example.com".into())
+                },
             ]
         );
     }
@@ -216,10 +324,25 @@ mod tests {
     fn the_account_is_the_config_folder_as_cctabs_names_it() {
         assert_eq!(account_of(None, "/Users/a"), DEFAULT_ACCOUNT);
         assert_eq!(account_of(Some(""), "/Users/a"), DEFAULT_ACCOUNT);
-        assert_eq!(account_of(Some("/Users/a/.claude"), "/Users/a"), DEFAULT_ACCOUNT);
-        assert_eq!(account_of(Some("/Users/a/.claude-gapminder/"), "/Users/a"), "gapminder");
-        assert_eq!(account_of(Some("C:\\Users\\a\\.claude-dal"), "C:\\Users\\a"), "dal");
-        assert_eq!(account_of(Some("/elsewhere/claude-work"), "/Users/a"), "claude-work");
-        assert_eq!(account_of(Some("/Users/a/.claude-"), "/Users/a"), ".claude-");
+        assert_eq!(
+            account_of(Some("/Users/a/.claude"), "/Users/a"),
+            DEFAULT_ACCOUNT
+        );
+        assert_eq!(
+            account_of(Some("/Users/a/.claude-gapminder/"), "/Users/a"),
+            "gapminder"
+        );
+        assert_eq!(
+            account_of(Some("C:\\Users\\a\\.claude-dal"), "C:\\Users\\a"),
+            "dal"
+        );
+        assert_eq!(
+            account_of(Some("/elsewhere/claude-work"), "/Users/a"),
+            "claude-work"
+        );
+        assert_eq!(
+            account_of(Some("/Users/a/.claude-"), "/Users/a"),
+            ".claude-"
+        );
     }
 }

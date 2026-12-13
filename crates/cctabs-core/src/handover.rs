@@ -20,14 +20,20 @@ pub struct Step {
 /// reminder blocks) are not the person's words.
 fn injected(text: &str) -> bool {
     let t = text.trim_start();
-    t.starts_with('<') || t.starts_with("# AGENTS.md") || t.starts_with("Caveat: The messages below")
+    t.starts_with('<')
+        || t.starts_with("# AGENTS.md")
+        || t.starts_with("Caveat: The messages below")
 }
 
 /// The steps one record line holds, in order.
 pub fn steps_in(engine: Engine, line: &serde_json::Value) -> Vec<Step> {
     let mut out = Vec::new();
     let mut push = |kind: &'static str, text: &str, max: usize| {
-        let text = if kind == "tool" { clip(text, max) } else { cut(text, max) };
+        let text = if kind == "tool" {
+            clip(text, max)
+        } else {
+            cut(text, max)
+        };
         if !text.trim().is_empty() {
             out.push(Step { kind, text });
         }
@@ -59,10 +65,22 @@ pub fn steps_in(engine: Engine, line: &serde_json::Value) -> Vec<Step> {
                 Some("assistant") => {
                     for item in content.and_then(|c| c.as_array()).into_iter().flatten() {
                         match item.get("type").and_then(|t| t.as_str()) {
-                            Some("text") => push("said", item.get("text").and_then(|t| t.as_str()).unwrap_or(""), SAID_CHARS),
+                            Some("text") => push(
+                                "said",
+                                item.get("text").and_then(|t| t.as_str()).unwrap_or(""),
+                                SAID_CHARS,
+                            ),
                             Some("tool_use") => {
-                                let name = item.get("name").and_then(|n| n.as_str()).unwrap_or("tool");
-                                push("tool", &crate::transcript::tool_line(name, item.get("input").unwrap_or(&serde_json::Value::Null)), TOOL_CHARS);
+                                let name =
+                                    item.get("name").and_then(|n| n.as_str()).unwrap_or("tool");
+                                push(
+                                    "tool",
+                                    &crate::transcript::tool_line(
+                                        name,
+                                        item.get("input").unwrap_or(&serde_json::Value::Null),
+                                    ),
+                                    TOOL_CHARS,
+                                );
                             }
                             _ => {}
                         }
@@ -75,13 +93,25 @@ pub fn steps_in(engine: Engine, line: &serde_json::Value) -> Vec<Step> {
             if line.get("type").and_then(|t| t.as_str()) != Some("response_item") {
                 return out;
             }
-            let Some(p) = line.get("payload") else { return out };
-            match (p.get("type").and_then(|t| t.as_str()), p.get("role").and_then(|r| r.as_str())) {
+            let Some(p) = line.get("payload") else {
+                return out;
+            };
+            match (
+                p.get("type").and_then(|t| t.as_str()),
+                p.get("role").and_then(|r| r.as_str()),
+            ) {
                 (Some("message"), Some(role @ ("user" | "assistant"))) => {
-                    for item in p.get("content").and_then(|c| c.as_array()).into_iter().flatten() {
+                    for item in p
+                        .get("content")
+                        .and_then(|c| c.as_array())
+                        .into_iter()
+                        .flatten()
+                    {
                         let s = item.get("text").and_then(|t| t.as_str()).unwrap_or("");
                         match (role, item.get("type").and_then(|t| t.as_str())) {
-                            ("user", Some("input_text")) if !injected(s) => push("asked", s, ASKED_CHARS),
+                            ("user", Some("input_text")) if !injected(s) => {
+                                push("asked", s, ASKED_CHARS)
+                            }
                             ("assistant", Some("output_text")) => push("said", s, SAID_CHARS),
                             _ => {}
                         }
@@ -89,7 +119,12 @@ pub fn steps_in(engine: Engine, line: &serde_json::Value) -> Vec<Step> {
                 }
                 (Some("function_call" | "custom_tool_call" | "local_shell_call"), _) => {
                     // The same one line the transcript pane shows.
-                    for m in crate::transcript::recent_messages(Engine::Codex, &line.to_string(), 4, TOOL_CHARS) {
+                    for m in crate::transcript::recent_messages(
+                        Engine::Codex,
+                        &line.to_string(),
+                        4,
+                        TOOL_CHARS,
+                    ) {
                         push("tool", &m.text, TOOL_CHARS);
                     }
                 }
@@ -119,7 +154,13 @@ fn cut(text: &str, max: usize) -> String {
 /// **The handover file's text**: from the record (`record`, one JSON object per line; a head and a tail joined is
 /// fine, an unparsable line is skipped), the engine it came from, why it stopped, and where the full record is.
 /// `None` when the record holds no step at all.
-pub fn handover_text(engine: Engine, record: &str, why: &str, record_path: &str, budget: usize) -> Option<String> {
+pub fn handover_text(
+    engine: Engine,
+    record: &str,
+    why: &str,
+    record_path: &str,
+    budget: usize,
+) -> Option<String> {
     let steps: Vec<Step> = record
         .lines()
         .filter(|l| l.trim_start().starts_with('{'))
@@ -157,7 +198,11 @@ pub fn handover_text(engine: Engine, record: &str, why: &str, record_path: &str,
         out.push('\n');
     }
     if start > 0 {
-        out.push_str(&format!("\n## Its last {} steps, oldest first ({} earlier ones left out)\n\n", steps.len() - start, start));
+        out.push_str(&format!(
+            "\n## Its last {} steps, oldest first ({} earlier ones left out)\n\n",
+            steps.len() - start,
+            start
+        ));
     } else {
         out.push_str("\n## The whole conversation, oldest first\n\n");
     }
@@ -172,7 +217,10 @@ pub fn handover_text(engine: Engine, record: &str, why: &str, record_path: &str,
 }
 
 fn quote(text: &str) -> String {
-    text.lines().map(|l| format!("> {l}")).collect::<Vec<_>>().join("\n")
+    text.lines()
+        .map(|l| format!("> {l}"))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// **The words the new session starts with**: read the handover, then carry on; its own way of saying it is done
@@ -203,13 +251,24 @@ mod tests {
             "not json",
         ]
         .join("\n");
-        let h = handover_text(Engine::Claude, &rec, "its account reached a usage limit", "/r.jsonl", BUDGET_CHARS).unwrap();
+        let h = handover_text(
+            Engine::Claude,
+            &rec,
+            "its account reached a usage limit",
+            "/r.jsonl",
+            BUDGET_CHARS,
+        )
+        .unwrap();
         assert!(h.starts_with("# Handover from an earlier Claude Code session"));
         assert!(h.contains("> Write the launch post for the new app"));
         assert!(h.contains("**Said:** Reading the brief."));
         assert!(h.contains("- Read: /v/brief.md"));
         assert!(h.contains("> Make it shorter"));
-        assert!(!h.contains("secret file contents") && !h.contains("helper chatter") && !h.contains("skills"));
+        assert!(
+            !h.contains("secret file contents")
+                && !h.contains("helper chatter")
+                && !h.contains("skills")
+        );
         assert!(h.contains("`/r.jsonl`"));
     }
 
@@ -223,7 +282,14 @@ mod tests {
             lines.push(format!(r#"{{"type":"response_item","payload":{{"type":"message","role":"assistant","content":[{{"type":"output_text","text":"step {i} {}"}}]}}}}"#, "x".repeat(400)));
         }
         lines.push(r#"{"type":"response_item","payload":{"type":"function_call","name":"shell","arguments":"{\"command\":[\"cargo\",\"test\"]}"}}"#.to_string());
-        let h = handover_text(Engine::Codex, &lines.join("\n"), "stopped", "/c.jsonl", 20_000).unwrap();
+        let h = handover_text(
+            Engine::Codex,
+            &lines.join("\n"),
+            "stopped",
+            "/c.jsonl",
+            20_000,
+        )
+        .unwrap();
         assert!(h.contains("## What it was asked first\n\n> Fix the failing test"));
         assert!(h.contains("earlier ones left out"));
         assert!(h.contains("step 199") && !h.contains("step 0 "));
