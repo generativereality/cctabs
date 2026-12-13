@@ -82,6 +82,20 @@ pub struct SignIn {
     pub signed_in: bool,
     /// `oauthAccount.emailAddress`, when the file says.
     pub email: Option<String>,
+    /// `oauthAccount.seatTier`, when the file says (`team_tier_1`, `unassigned`, …).
+    pub seat_tier: Option<String>,
+}
+
+/// The seat tier Claude Code records for an account signed in to a team that gave it no Claude Code seat.
+pub const SEAT_UNASSIGNED: &str = "unassigned";
+
+impl SignIn {
+    /// **Signed in, but its team gave it no Claude Code seat** (`oauthAccount.seatTier` is `unassigned`; measured 13
+    /// Dec 2026 on an account its owner called inactive, beside a working team's `team_tier_1`). Nothing runs under
+    /// it: list it, never offer it for a move, refuse a move to it.
+    pub fn no_seat(&self) -> bool {
+        self.signed_in && self.seat_tier.as_deref() == Some(SEAT_UNASSIGNED)
+    }
 }
 
 /// **Whether the state file at `path` holds a sign-in**: an `oauthAccount` object. A UTF-8 byte-order mark is
@@ -93,6 +107,7 @@ pub fn signed_in_at(path: &Path) -> SignIn {
     let none = SignIn {
         signed_in: false,
         email: None,
+        seat_tier: None,
     };
     let Ok(text) = std::fs::read_to_string(path) else {
         return none;
@@ -109,9 +124,15 @@ pub fn signed_in_at(path: &Path) -> SignIn {
         .and_then(|e| e.as_str())
         .filter(|e| !e.is_empty())
         .map(str::to_string);
+    let seat_tier = acct
+        .get("seatTier")
+        .and_then(|t| t.as_str())
+        .filter(|t| !t.is_empty())
+        .map(str::to_string);
     SignIn {
         signed_in: true,
         email,
+        seat_tier,
     }
 }
 
@@ -126,6 +147,8 @@ pub struct Account {
     pub name: String,
     pub signed_in: bool,
     pub email: Option<String>,
+    /// Signed in, but its team gave it no Claude Code seat ([`SignIn::no_seat`]): listed, never offered for a move.
+    pub no_seat: bool,
 }
 
 /// **The accounts in `home`**: every `.claude-<name>` folder whose name is an account name, sorted by name.
@@ -147,6 +170,7 @@ pub fn accounts_in(home: &Path) -> Vec<Account> {
                     Account {
                         name,
                         signed_in: s.signed_in,
+                        no_seat: s.no_seat(),
                         email: s.email,
                     }
                 })
@@ -251,7 +275,8 @@ mod tests {
             s(home.path()),
             SignIn {
                 signed_in: false,
-                email: None
+                email: None,
+                seat_tier: None
             }
         );
         std::fs::write(d.join(".claude.json"), r#"{"numStartups":1}"#).unwrap();
@@ -264,7 +289,8 @@ mod tests {
             s(home.path()),
             SignIn {
                 signed_in: true,
-                email: None
+                email: None,
+                seat_tier: None
             }
         );
         std::fs::write(
@@ -300,6 +326,13 @@ mod tests {
         )
         .unwrap();
         std::fs::create_dir_all(home.path().join(".claude-client-x")).unwrap();
+        let dal = home.path().join(".claude-dal");
+        std::fs::create_dir_all(&dal).unwrap();
+        std::fs::write(
+            dal.join(".claude.json"),
+            r#"{"oauthAccount":{"emailAddress":"dal@example.com","seatTier":"unassigned"}}"#,
+        )
+        .unwrap();
         std::fs::create_dir_all(home.path().join(".claude-Bad Name")).unwrap();
         std::fs::create_dir_all(home.path().join(".claude")).unwrap();
         std::fs::write(home.path().join(".claude-file"), "not a folder").unwrap();
@@ -309,15 +342,44 @@ mod tests {
                 Account {
                     name: "client-x".into(),
                     signed_in: false,
-                    email: None
+                    email: None,
+                    no_seat: false
+                },
+                Account {
+                    name: "dal".into(),
+                    signed_in: true,
+                    email: Some("dal@example.com".into()),
+                    no_seat: true
                 },
                 Account {
                     name: "gapfinder".into(),
                     signed_in: true,
-                    email: Some("gap@example.com".into())
+                    email: Some("gap@example.com".into()),
+                    no_seat: false
                 },
             ]
         );
+    }
+
+    #[test]
+    fn an_account_whose_team_gave_it_no_seat_is_signed_in_but_has_no_seat() {
+        // The two state files as measured on 13 Dec 2026: a team account with a seat, and one its owner called
+        // inactive.
+        let home = tempfile::tempdir().unwrap();
+        let read = |json: &str| {
+            let p = home.path().join("state.json");
+            std::fs::write(&p, json).unwrap();
+            signed_in_at(&p)
+        };
+        let seated =
+            read(r#"{"oauthAccount":{"emailAddress":"a@example.org","seatTier":"team_tier_1"}}"#);
+        assert_eq!(seated.seat_tier.as_deref(), Some("team_tier_1"));
+        assert!(seated.signed_in && !seated.no_seat());
+        let seatless =
+            read(r#"{"oauthAccount":{"emailAddress":"d@example.com","seatTier":"unassigned"}}"#);
+        assert!(seatless.signed_in && seatless.no_seat());
+        let personal = read(r#"{"oauthAccount":{"emailAddress":"me@example.com"}}"#);
+        assert!(!personal.no_seat(), "no seatTier (a personal plan): runs");
     }
 
     #[test]

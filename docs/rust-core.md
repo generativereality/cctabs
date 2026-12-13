@@ -120,8 +120,12 @@ compared on that case.
 
 ### 5. The folder a copy is filed under (both kept)
 
-Both take the newest recorded `cwd` that still exists (cctabs checks `existsSync`, which a file would also pass; the
-crate checks for a folder). When none exists, cctabs falls back to the repo root of the newest one (a deleted
+Both took the newest recorded `cwd` that still exists (cctabs checks `existsSync`, which a file would also pass; the
+crate checks for a folder). The crate now takes the **first** one that still exists, and reads a Codex rollout's
+`payload.cwd` as well as Claude Code's `cwd` (the monorepo's change of 13 Dec 2026, `1e84d23a1`): Claude Code files a
+conversation under the folder it started in, so that is the one a resume matches, and a vault session that had `cd`'d
+into `Notes/life/home-maintenance` was handed to Codex there, outside the vault's instructions, under the newest rule.
+cctabs' `resolveCopyTargetCwd` still takes the newest until it calls the crate. When none exists, cctabs falls back to the repo root of the newest one (a deleted
 worktree) and then to a folder the caller names; the monorepo refuses the move. cctabs' comment says the fallback was
 needed because an older Claude Code could not `--resume` an id filed under a slug whose folder was gone, and its
 CLAUDE.md records that 2.1.280 finds an id across all project folders, so today the fallback decides where the

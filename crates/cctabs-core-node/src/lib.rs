@@ -26,6 +26,10 @@ pub fn default_account_config_dir(home: String, name: String) -> String {
 pub struct SignIn {
     pub signed_in: bool,
     pub email: Option<String>,
+    /// `oauthAccount.seatTier`, when the file says.
+    pub seat_tier: Option<String>,
+    /// Signed in, but its team gave it no Claude Code seat (`seatTier` is `unassigned`): never offered for a move.
+    pub no_seat: bool,
 }
 
 /// Whether the account in `configDir` (none: the person's own, `~/.claude.json`) is signed in, and as whom.
@@ -34,7 +38,9 @@ pub fn account_signed_in(home: String, config_dir: Option<String>) -> SignIn {
     let s = accounts::account_signed_in(Path::new(&home), config_dir.as_deref().map(Path::new));
     SignIn {
         signed_in: s.signed_in,
+        no_seat: s.no_seat(),
         email: s.email,
+        seat_tier: s.seat_tier,
     }
 }
 

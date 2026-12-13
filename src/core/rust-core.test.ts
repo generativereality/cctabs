@@ -27,7 +27,12 @@ const built = existsSync(NODE_FILE)
 interface Core {
   accountNameProblem(name?: string | null): string | null
   defaultAccountConfigDir(home: string, name: string): string
-  accountSignedIn(home: string, configDir?: string | null): { signedIn: boolean; email?: string | null }
+  accountSignedIn(home: string, configDir?: string | null): {
+    signedIn: boolean
+    email?: string | null
+    seatTier?: string | null
+    noSeat: boolean
+  }
   projectSlug(dir: string): string
   claudeConfigDirs(home: string, envConfigDir: string | null | undefined, extra: string[]): string[]
   locateClaude(configDirs: string[], id: string): { file: string; configDir: string } | null
@@ -83,7 +88,17 @@ describe.skipIf(!built)('rust core vs TypeScript', () => {
       mkdirSync(acct)
       expect(core.accountSignedIn(tmp, acct).signedIn).toBe(false)
       writeFileSync(join(acct, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: 'x@example.com' } }))
-      expect(core.accountSignedIn(tmp, acct)).toEqual({ signedIn: true, email: 'x@example.com' })
+      expect(core.accountSignedIn(tmp, acct)).toEqual({ signedIn: true, email: 'x@example.com', noSeat: false })
+      writeFileSync(
+        join(acct, '.claude.json'),
+        JSON.stringify({ oauthAccount: { emailAddress: 'x@example.com', seatTier: 'unassigned' } }),
+      )
+      expect(core.accountSignedIn(tmp, acct)).toEqual({
+        signedIn: true,
+        email: 'x@example.com',
+        seatTier: 'unassigned',
+        noSeat: true,
+      })
       expect(core.accountSignedIn(tmp, null).signedIn).toBe(false)
       writeFileSync(join(tmp, '.claude.json'), JSON.stringify({ oauthAccount: {} }))
       expect(core.accountSignedIn(tmp, null).signedIn).toBe(true)
@@ -166,6 +181,19 @@ describe.skipIf(!built)('rust core vs TypeScript', () => {
         expect(core.copyTargetCwd(text, fallback)).toEqual(ts ? { dir: ts.dir, reason: ts.reason } : null)
       }
       expect(core.recordCwd(cases[0][0])).toBe(repo)
+    })
+
+    it('files a copy where the session started, where cctabs still takes the newest folder (13 Dec 2026)', () => {
+      const repo = join(tmp, 'vault')
+      const sub = join(repo, 'Notes', 'life')
+      mkdirSync(sub, { recursive: true })
+      const line = (cwd: string) => JSON.stringify({ type: 'user', cwd })
+      const text = [line(repo), line(sub)].join('\n')
+      const f = join(tmp, 'moved.jsonl')
+      writeFileSync(f, text)
+      expect(resolveCopyTargetCwd(f, undefined)?.dir).toBe(sub)
+      expect(core.copyTargetCwd(text, null)).toEqual({ dir: repo, reason: 'recorded-cwd' })
+      expect(core.recordCwd(text)).toBe(repo)
     })
 
     it('copies a record the same way: same path, same lines, sidecar kept, bridge left out', () => {

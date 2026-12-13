@@ -321,6 +321,9 @@ pub struct Place {
     pub ready: Option<bool>,
     /// The account's email, when signed in.
     pub email: Option<String>,
+    /// A Claude account signed in to a team that gave it no Claude Code seat ([`accounts::SignIn::no_seat`]): shown
+    /// ("No Claude Code seat on its team"), never `ready`, never offered for a move.
+    pub no_seat: bool,
 }
 
 /// The model names in Ollama's `GET /api/tags` answer (`{"models":[{"name":"…"},…]}`). Empty for anything else.
@@ -419,7 +422,8 @@ pub fn places(input: &PlacesInput) -> Vec<Place> {
             description: preset.and_then(|p| p.description.clone()),
             color: preset.and_then(|p| p.color.clone()),
             config_dir: dir,
-            ready: Some(sign.signed_in),
+            ready: Some(sign.signed_in && !sign.no_seat()),
+            no_seat: sign.no_seat(),
             email: sign.email,
         }
     };
@@ -473,6 +477,7 @@ pub fn places(input: &PlacesInput) -> Vec<Place> {
             color: None,
             ready: Some(codex_home.join("auth.json").is_file()),
             email: None,
+            no_seat: false,
         });
     }
 
@@ -514,6 +519,7 @@ pub fn places(input: &PlacesInput) -> Vec<Place> {
             color: p.color.clone(),
             ready,
             email: None,
+            no_seat: false,
         });
     }
     let rank = |k: PlaceKind| match k {
@@ -643,6 +649,22 @@ mod tests {
         );
         assert_eq!(ps[3].config_dir.as_deref(), Some(elsewhere.as_path()));
         assert_eq!(ps[4].ready, Some(true));
+        assert!(ps.iter().all(|p| !p.no_seat));
+        // Signed in to a team that gave it no seat: listed, never ready.
+        write(
+            &h.join(".claude-spare/.claude.json"),
+            r#"{"oauthAccount":{"emailAddress":"s@example.org","seatTier":"unassigned"}}"#,
+        );
+        let again = places(&PlacesInput {
+            home: h,
+            config_toml: Some(&cfg),
+            config_label: "cfg",
+            codex_home: None,
+            ollama_models: Some(&installed),
+            include_debug: false,
+        });
+        let spare = again.iter().find(|p| p.id == "claude:spare").unwrap();
+        assert_eq!((spare.ready, spare.no_seat), (Some(false), true));
         let gpt = ps.iter().find(|p| p.id == "preset:gpt-oss").unwrap();
         assert_eq!((gpt.kind, gpt.ready), (PlaceKind::OllamaLocal, Some(true)));
         let qwen = ps.iter().find(|p| p.id == "preset:qwen-local").unwrap();

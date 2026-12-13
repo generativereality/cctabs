@@ -205,16 +205,16 @@ pub fn locate_claude(config_dirs: &[PathBuf], id: &str) -> Option<Located> {
     best
 }
 
-/// The distinct `cwd` values of a record, newest first.
-fn cwds_newest_first(text: &str) -> Vec<String> {
+/// The distinct `cwd` values of a record, oldest first: Claude Code's top-level `cwd` on its entries, and Codex's
+/// `payload.cwd` (a rollout's `session_meta` and `turn_context`).
+fn cwds_in_order(text: &str) -> Vec<String> {
     let mut seen = std::collections::HashSet::new();
     text.lines()
-        .rev()
         .filter(|l| l.contains("\"cwd\""))
         .filter_map(|l| {
-            serde_json::from_str::<serde_json::Value>(l)
-                .ok()?
-                .get("cwd")?
+            let v = serde_json::from_str::<serde_json::Value>(l).ok()?;
+            v.get("cwd")
+                .or_else(|| v.get("payload")?.get("cwd"))?
                 .as_str()
                 .map(str::to_string)
         })
@@ -222,10 +222,15 @@ fn cwds_newest_first(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// **The folder a record was made in**: its newest `cwd` that still exists as a folder. A record filed under a
-/// folder that is gone cannot be resumed from it.
+/// **The folder a record was made in**: its *first* recorded `cwd` that still exists as a folder (Claude Code's
+/// `cwd`, or a Codex rollout's `payload.cwd`). A record filed under a folder that is gone cannot be resumed from it.
+///
+/// The first, not the newest: Claude Code files a conversation under the folder it *started* in, so that is the one a
+/// resume matches, and a session that `cd`'d into a subfolder is moved or handed over from where it started. Measured
+/// on the monorepo's machine, 13 Dec 2026: a vault session that had gone into `Notes/life/home-maintenance` was handed
+/// to Codex *there*, outside the vault's instructions, when the newest folder was taken (monorepo `1e84d23a1`).
 pub fn record_cwd(text: &str) -> Option<String> {
-    cwds_newest_first(text)
+    cwds_in_order(text)
         .into_iter()
         .find(|c| Path::new(c).is_dir())
 }
@@ -244,7 +249,7 @@ pub fn repo_root_of(dir: &str) -> String {
 /// Why a copy is filed under the folder [`copy_target_cwd`] chose.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TargetReason {
-    /// The record's newest `cwd` that still exists.
+    /// The record's first `cwd` that still exists ([`record_cwd`]).
     RecordedCwd,
     /// No recorded folder exists; the repo root of the newest one does (a deleted worktree).
     RepoRoot,
@@ -252,14 +257,13 @@ pub enum TargetReason {
     Fallback,
 }
 
-/// **The folder a copied record is filed under** (cctabs `resolveCopyTargetCwd`): [`record_cwd`], else the repo root
+/// **The folder a copied record is filed under** (cctabs `resolveCopyTargetCwd`, which took the newest folder): [`record_cwd`], else the repo root
 /// of the newest recorded folder when only that exists, else `fallback` when it exists.
 pub fn copy_target_cwd(text: &str, fallback: Option<&str>) -> Option<(String, TargetReason)> {
-    let cwds = cwds_newest_first(text);
-    if let Some(c) = cwds.iter().find(|c| Path::new(c).is_dir()) {
-        return Some((c.clone(), TargetReason::RecordedCwd));
+    if let Some(c) = record_cwd(text) {
+        return Some((c, TargetReason::RecordedCwd));
     }
-    if let Some(newest) = cwds.first() {
+    if let Some(newest) = cwds_in_order(text).last() {
         let root = repo_root_of(newest);
         if &root != newest && Path::new(&root).is_dir() {
             return Some((root, TargetReason::RepoRoot));
@@ -370,15 +374,41 @@ pub fn copy_record(
 /// **The Codex rollout whose opening contains `needle`**, written since `since` (unix seconds): searched in
 /// `<sessions_root>/YYYY/MM/DD/rollout-*.jsonl` for the days around `since` and `now`, in UTC and local time. Only the
 /// first 2 MB of each file is read. `None` when none does, or when more than one does (refused, never chosen between).
+/// A caller that asks again and again keeps a [`find_codex_rollouts`] set instead.
 pub fn find_codex_rollout(
     sessions_root: &Path,
     needle: &str,
     since: i64,
     now: i64,
 ) -> Option<PathBuf> {
+    let mut found = find_codex_rollouts(
+        sessions_root,
+        needle,
+        since,
+        now,
+        &mut std::collections::HashSet::new(),
+    );
+    (found.len() == 1).then(|| found.pop()).flatten()
+}
+
+/// How much of a rollout's opening is read for the needle: its first lines carry Codex's own instructions, then the
+/// prompt.
+const CODEX_HEAD: u64 = 2 * 1024 * 1024;
+
+/// **Every Codex rollout whose opening contains `needle`** ([`find_codex_rollout`]'s search), so the caller can tell
+/// one from several (and log the second case). `not_ours` carries rollouts already found to be another session's
+/// between calls: one that does not name the needle and is older than two minutes (by `now`), or already longer than
+/// the head that is read, has had its prompt written and never becomes a match, so it is added and skipped next time.
+/// The monorepo's daemon is asked every few seconds; keep one set per sessions root.
+pub fn find_codex_rollouts(
+    sessions_root: &Path,
+    needle: &str,
+    since: i64,
+    now: i64,
+    not_ours: &mut std::collections::HashSet<PathBuf>,
+) -> Vec<PathBuf> {
     use chrono::{Datelike, TimeZone};
     use std::io::Read;
-    const HEAD: u64 = 2 * 1024 * 1024;
     let mut days: Vec<PathBuf> = Vec::new();
     for t in [since - 86_400, since, now] {
         let utc = chrono::Utc
@@ -399,38 +429,45 @@ pub fn find_codex_rollout(
             }
         }
     }
-    let since_time =
-        SystemTime::UNIX_EPOCH + std::time::Duration::from_secs((since - 120).max(0) as u64);
+    let at =
+        |secs: i64| SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(secs.max(0) as u64);
+    let (since_time, settled_before) = (at(since - 120), at(now - 120));
     let mut found = Vec::new();
     for dir in days {
         let Ok(entries) = std::fs::read_dir(&dir) else {
             continue;
         };
         for e in entries.flatten() {
+            let path = e.path();
             let name = e.file_name().to_string_lossy().to_string();
-            if !name.starts_with("rollout-") || !name.ends_with(".jsonl") {
-                continue;
-            }
-            if e.metadata()
-                .and_then(|m| m.modified())
-                .map(|m| m < since_time)
-                .unwrap_or(true)
+            if !name.starts_with("rollout-")
+                || !name.ends_with(".jsonl")
+                || not_ours.contains(&path)
             {
                 continue;
             }
+            let Ok(meta) = e.metadata() else { continue };
+            if meta.modified().map(|m| m < since_time).unwrap_or(true) {
+                continue;
+            }
             let mut head = Vec::new();
-            if std::fs::File::open(e.path())
-                .and_then(|f| f.take(HEAD).read_to_end(&mut head))
+            if std::fs::File::open(&path)
+                .and_then(|f| f.take(CODEX_HEAD).read_to_end(&mut head))
                 .is_err()
             {
                 continue;
             }
             if String::from_utf8_lossy(&head).contains(needle) {
-                found.push(e.path());
+                found.push(path);
+            } else {
+                let born = meta.created().or_else(|_| meta.modified()).ok();
+                if born.is_some_and(|b| b < settled_before) || meta.len() > CODEX_HEAD {
+                    not_ours.insert(path);
+                }
             }
         }
     }
-    (found.len() == 1).then(|| found.pop()).flatten()
+    found
 }
 
 #[cfg(test)]
@@ -588,7 +625,7 @@ mod tests {
     }
 
     #[test]
-    fn the_folder_is_the_newest_recorded_one_that_exists_then_its_repo_root() {
+    fn the_folder_is_a_recorded_one_that_exists_then_the_newest_ones_repo_root() {
         let work = tempfile::tempdir().unwrap();
         let repo = work.path().to_string_lossy().into_owned();
         let gone_wt = format!("{repo}/.claude/worktrees/gone");
@@ -597,7 +634,7 @@ mod tests {
         assert_eq!(
             record_cwd(&text).as_deref(),
             Some(repo.as_str()),
-            "the newest that exists"
+            "the one that exists"
         );
         assert_eq!(
             copy_target_cwd(&text, None),
@@ -615,6 +652,34 @@ mod tests {
         );
         assert_eq!(copy_target_cwd(&line("/no/such"), Some("/also/not")), None);
         assert_eq!(repo_root_of("C:\\r\\.claude\\worktrees\\x\\sub"), "C:\\r");
+    }
+
+    #[test]
+    fn a_session_that_went_into_a_subfolder_is_moved_from_where_it_started() {
+        // At Your Service, 13 Dec 2026: a vault session `cd`'d into Notes/life/home-maintenance and was handed to
+        // Codex there, outside the vault, when the newest folder was taken.
+        let vault = tempfile::tempdir().unwrap();
+        let root = vault.path().to_string_lossy().into_owned();
+        let sub = vault.path().join("Notes/life/home-maintenance");
+        std::fs::create_dir_all(&sub).unwrap();
+        let sub = sub.to_string_lossy().into_owned();
+        let line = |cwd: &str| serde_json::json!({"type": "user", "cwd": cwd}).to_string();
+        let text = [line(&root), line(&sub), line(&sub)].join("\n");
+        assert_eq!(record_cwd(&text).as_deref(), Some(root.as_str()));
+        assert_eq!(
+            copy_target_cwd(&text, None),
+            Some((root.clone(), TargetReason::RecordedCwd))
+        );
+        // Where it started is gone: the first that still exists.
+        let gone_first = [line("/no/such/start"), line(&sub), line(&root)].join("\n");
+        assert_eq!(record_cwd(&gone_first).as_deref(), Some(sub.as_str()));
+        // A Codex rollout records it as `payload.cwd`.
+        let codex = [
+            serde_json::json!({"type": "session_meta", "payload": {"cwd": root}}).to_string(),
+            serde_json::json!({"type": "turn_context", "payload": {"cwd": sub}}).to_string(),
+        ]
+        .join("\n");
+        assert_eq!(record_cwd(&codex).as_deref(), Some(root.as_str()));
     }
 
     #[test]
@@ -705,6 +770,33 @@ mod tests {
             find_codex_rollout(root.path(), session, now, now),
             None,
             "two rollouts name it: unknown"
+        );
+        assert_eq!(
+            find_codex_rollouts(root.path(), session, now, now, &mut Default::default()).len(),
+            2,
+            "both, for the caller to log"
+        );
+        // Asked again later: the rollout that names someone else is settled and skipped from then on.
+        let mut not_ours = std::collections::HashSet::new();
+        let later = now + 600;
+        find_codex_rollouts(root.path(), session, now, later, &mut not_ours);
+        assert_eq!(
+            not_ours,
+            [dir.join("rollout-a.jsonl")].into_iter().collect()
+        );
+        std::fs::write(
+            dir.join("rollout-a.jsonl"),
+            format!("{{\"text\":\"{session}\"}}\n"),
+        )
+        .unwrap();
+        assert_eq!(
+            find_codex_rollouts(root.path(), session, now, later, &mut not_ours).len(),
+            2,
+            "a skipped rollout is not read again"
+        );
+        assert!(
+            find_codex_rollouts(root.path(), session, now, now, &mut Default::default()).len() == 3,
+            "a fresh set reads it"
         );
     }
 }

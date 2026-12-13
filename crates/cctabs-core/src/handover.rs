@@ -25,7 +25,17 @@ fn injected(text: &str) -> bool {
         || t.starts_with("Caveat: The messages below")
 }
 
-/// The steps one record line holds, in order.
+/// **Claude Code's own notices, filed as assistant turns**: a usage limit (`You've hit your …`, `Claude usage limit
+/// reached`), an API error. Not what the session said, so a handover written after a limit does not end on the limit
+/// line (monorepo `decisions/src/handover.rs`, 13 Dec 2026).
+pub fn claude_code_notice(text: &str) -> bool {
+    let t = text.trim_start();
+    t.starts_with("You've hit your")
+        || t.starts_with("API Error")
+        || t.starts_with("Claude usage limit reached")
+}
+
+/// The steps one record line holds, in order. Claude Code's own notices ([`claude_code_notice`]) are left out.
 pub fn steps_in(engine: Engine, line: &serde_json::Value) -> Vec<Step> {
     let mut out = Vec::new();
     let mut push = |kind: &'static str, text: &str, max: usize| {
@@ -65,11 +75,12 @@ pub fn steps_in(engine: Engine, line: &serde_json::Value) -> Vec<Step> {
                 Some("assistant") => {
                     for item in content.and_then(|c| c.as_array()).into_iter().flatten() {
                         match item.get("type").and_then(|t| t.as_str()) {
-                            Some("text") => push(
-                                "said",
-                                item.get("text").and_then(|t| t.as_str()).unwrap_or(""),
-                                SAID_CHARS,
-                            ),
+                            Some("text") => {
+                                let s = item.get("text").and_then(|t| t.as_str()).unwrap_or("");
+                                if !claude_code_notice(s) {
+                                    push("said", s, SAID_CHARS);
+                                }
+                            }
                             Some("tool_use") => {
                                 let name =
                                     item.get("name").and_then(|n| n.as_str()).unwrap_or("tool");
@@ -248,6 +259,10 @@ mod tests {
             r#"{"type":"user","message":{"content":[{"type":"tool_result","content":"secret file contents"}]}}"#,
             r#"{"type":"assistant","isSidechain":true,"message":{"content":[{"type":"text","text":"helper chatter"}]}}"#,
             r#"{"type":"user","message":{"content":[{"type":"text","text":"Make it shorter"}]}}"#,
+            r#"{"type":"assistant","message":{"content":[{"type":"text","text":"Shorter now: three lines."}]}}"#,
+            r#"{"type":"assistant","message":{"content":[{"type":"text","text":"You've hit your limit · resets 5pm"}]}}"#,
+            r#"{"type":"assistant","message":{"content":[{"type":"text","text":"API Error: 529 overloaded"}]}}"#,
+            r#"{"type":"assistant","message":{"content":[{"type":"text","text":"Claude usage limit reached. Your limit will reset at 5pm."}]}}"#,
             "not json",
         ]
         .join("\n");
@@ -270,6 +285,18 @@ mod tests {
                 && !h.contains("skills")
         );
         assert!(h.contains("`/r.jsonl`"));
+        // Claude Code's own limit notices and API errors are not what the session said.
+        assert!(h.contains("**Said:** Shorter now: three lines."));
+        assert!(
+            !h.contains("You've hit your")
+                && !h.contains("API Error")
+                && !h.contains("usage limit reached"),
+            "{h}"
+        );
+        assert!(
+            claude_code_notice("  You've hit your weekly limit")
+                && !claude_code_notice("I hit an API Error earlier")
+        );
     }
 
     #[test]
