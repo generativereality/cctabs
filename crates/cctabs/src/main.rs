@@ -16,6 +16,11 @@ fn main() {
 }
 
 fn run(argv: Vec<String>) -> i32 {
+    // The detached daily registry check `notify_if_outdated` starts: hidden, never listed in help.
+    if argv.first().map(|s| s.as_str()) == Some(core::version_check::CHECK_ARG) {
+        core::version_check::run_check();
+        return 0;
+    }
     let registry = commands::registry();
     // The update check: stderr only, never stdout (stdout is data for `--json` readers).
     core::version_check::notify_if_outdated();
