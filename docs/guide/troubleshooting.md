@@ -92,7 +92,7 @@ The plugin's `POST /api/tabs/new` returns immediately once Tabby's
 `AppService.openNewTabRaw` has registered the tab — the tab's shell may
 still be initializing. cctabs's `renameTab` follow-up usually wins, but if
 the title flickers, increase the post-spawn delay in
-`open-session.ts` or report a bug with steps to reproduce.
+`open_session.rs` or report a bug with steps to reproduce.
 
 ## Other issues
 

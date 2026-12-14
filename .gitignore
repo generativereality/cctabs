@@ -13,4 +13,3 @@ tabby-plugin/dist/
 
 # Rust core (crates/)
 target/
-crates/cctabs-core-node/*.node

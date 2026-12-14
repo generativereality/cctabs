@@ -62,13 +62,16 @@ Run these slash commands inside a [Claude Code](https://claude.ai/code) session:
 
 > **Note:** These are Claude Code slash commands, not shell commands. Type them at the `❯` prompt inside a Claude Code session.
 
-**Via npm** (CLI only, no Claude Code skill):
+**The CLI alone** (no Claude Code skill). cctabs is one small program; it needs no Node:
 
 ```bash
-npm install -g @generativereality/cctabs
+curl -fsSL https://raw.githubusercontent.com/generativereality/cctabs/main/install.sh | bash   # macOS, Linux
+npm install -g @generativereality/cctabs                                                       # or via npm, also Windows
 ```
 
-**Skill only** (if you already have the CLI installed via npm):
+Or download the build for your machine from [Releases](https://github.com/generativereality/cctabs/releases) and put `cctabs` on your PATH.
+
+**Skill only** (if you already have the CLI installed):
 
 ```bash
 mkdir -p .claude/skills
@@ -78,7 +81,7 @@ curl -fsSL https://codeload.github.com/generativereality/cctabs/tar.gz/main \
 
 That fetches the whole skill directory: `SKILL.md` plus the `references/` files it points to.
 
-**Requirements:** [Tabby](https://tabby.sh), [Orca](https://onorca.dev) or [Herdr](https://herdr.dev) · macOS or Windows 11 · Node.js 20+
+**Requirements:** [Tabby](https://tabby.sh), [Orca](https://onorca.dev) or [Herdr](https://herdr.dev) · macOS, Linux or Windows 11
 
 **One-time (Tabby):** install the companion plugin — run `cctabs install-tabby-plugin` from inside a Tabby tab, then restart Tabby. Orca and Herdr need nothing installed.
 
@@ -339,7 +342,7 @@ Tabby is supported via a small companion plugin that exposes a localhost HTTP AP
 
 ### Login shells on macOS
 
-cctabs-spawned tabs default to **login shells** (`zsh -l`, `bash -l`, etc.) so PATH is initialised the same way Tabby's UI-spawned tabs are. Without `-l`, macOS's `/etc/zprofile` doesn't run, `path_helper` doesn't populate `/usr/local/bin` and `/opt/homebrew/bin` from `/etc/paths`, and brand-new tabs are missing Node, Homebrew, and anything else that lives there. Symptoms: `env: node: No such file or directory` in Claude Code's Bash tool, plugin MCP servers failing to start with ENOENT when they shell out to `npx`, and cctabs CLI itself failing inside the tab it just spawned. See [Tabby issue #2](https://github.com/Eugeny/tabby/issues/2) for the historical context. Pass an explicit `args` array (including `[]`) when calling the `/tabs` endpoint if you need a non-login shell.
+cctabs-spawned tabs default to **login shells** (`zsh -l`, `bash -l`, etc.) so PATH is initialised the same way Tabby's UI-spawned tabs are. Without `-l`, macOS's `/etc/zprofile` doesn't run, `path_helper` doesn't populate `/usr/local/bin` and `/opt/homebrew/bin` from `/etc/paths`, and brand-new tabs are missing Homebrew and anything else that lives there. Symptoms: `env: node: No such file or directory` in Claude Code's Bash tool, plugin MCP servers failing to start with ENOENT when they shell out to `npx`, and `cctabs` itself not found inside the tab it just spawned. See [Tabby issue #2](https://github.com/Eugeny/tabby/issues/2) for the historical context. Pass an explicit `args` array (including `[]`) when calling the `/tabs` endpoint if you need a non-login shell.
 
 ## License
 

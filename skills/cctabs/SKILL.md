@@ -28,7 +28,7 @@ You drive Claude Code and Codex CLI sessions that each run in their own **termin
 
 ## When a command fails on setup
 
-- **Not installed:** ask, then `npm install -g @generativereality/cctabs`.
+- **Not installed:** ask, then `npm install -g @generativereality/cctabs` (no npm: the `install.sh` in [references/install.md](references/install.md)).
 - **Orca and Herdr need no plugin:** cctabs drives them through their own CLIs (`orca`, `herdr`). `--color` and `sort` are Tabby-only; Herdr has no `restart-app` (detach and reattach instead).
 - **"Tabby plugin not reachable":** ask, then `cctabs install-tabby-plugin --yes` (it saves the tabs, restarts Tabby and restores them; your turn ends there).
 - **`[cctabs] OUTDATED …` on stderr:** offer `npm install -g @generativereality/cctabs@latest`; the skill and the CLI update separately.

@@ -5,8 +5,8 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
-      - 'src/core/herdr*.ts'
-      - 'src/core/shell.ts'
+      - 'crates/cctabs/src/core/herdr.rs'
+      - 'crates/cctabs/src/core/shell.rs'
       - 'scripts/ci/herdr-windows-smoke.sh'
       - '.github/workflows/herdr-windows.yml'
 permissions:
@@ -23,13 +23,9 @@ jobs:
       HERDR_VERSION: v0.9.5
     steps:
       - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
       - name: Build cctabs
         shell: bash
-        run: bun install --frozen-lockfile && npm run build
+        run: cargo build -p cctabs --release
       - name: Install Herdr
         shell: pwsh
         run: |

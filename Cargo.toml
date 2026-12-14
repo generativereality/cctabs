@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/cctabs-core", "crates/cctabs-core-node", "crates/cctabs"]
+members = ["crates/cctabs-core", "crates/cctabs"]
 
 [workspace.package]
 edition = "2021"

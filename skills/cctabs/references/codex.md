@@ -60,12 +60,13 @@ cctabs wake <tab-id>     # or Enter in the placeholder, or cctabs send
 ```
 
 Suspended Codex tabs retain their engine and wake with `codex resume <id>`. Placeholders need
-a POSIX shell (including Git Bash), or cmd.exe with the encoded Node Codex placeholder.
+a POSIX shell (including Git Bash), or cmd.exe, where cctabs itself runs the Codex placeholder.
 Claude’s cmd.exe placeholders remain unsupported; use Git Bash for those.
 
-**Windows launch:** both Git Bash and cmd.exe use an encoded Node bootstrap so user arguments
-never appear literally in a Windows shell script. It runs the npm-installed Codex JS entry
-(`codex.cmd` on PATH), or a native `codex.exe` when there is no usable npm entry.
+**Windows launch:** both Git Bash and cmd.exe hand the launch to cctabs itself, with the arguments
+encoded, so user arguments never appear literally in a Windows shell script. It runs the
+npm-installed Codex JS entry (`codex.cmd` on PATH), or a native `codex.exe` when there is no
+usable npm entry.
 
 **The published 0.6.0 Windows launch paths have bugs:** cmd.exe's nested bootstrap quotes can
 open an empty shell, while Git Bash can change CRLF and trailing backslashes in the prompt.

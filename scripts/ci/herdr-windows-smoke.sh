@@ -4,7 +4,7 @@
 # run needs no signed-in Claude: what is tested is cctabs -> herdr -> the PowerShell pane -> Git
 # Bash -> the program, plus list, rename and close. Live Claude on Windows is the winarm walk.
 set -uo pipefail
-CCTABS="node $(pwd)/dist/index.js"
+CCTABS="$(pwd)/target/release/cctabs.exe"
 export CCTABS_TERMINAL=herdr
 fail=0
 step() { printf '\n== %s\n' "$*"; }
