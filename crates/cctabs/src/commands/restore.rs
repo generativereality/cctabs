@@ -703,8 +703,8 @@ pub fn build_plan_deps<'a>(adapter: &'a dyn TerminalAdapter, opts: PlanDepsOpts<
             }
             Some(blocks.iter().any(|b| b.pid.is_some()))
         }),
-        // Exact-name only: a longer-named live tab (`gapminder-login`) must never be taken as proof that
-        // `gapminder`'s tab already exists.
+        // Exact-name only: a longer-named live tab (`work-login`) must never be taken as proof that
+        // `work`'s tab already exists.
         match_tabs: Box::new(move |name| match adapter.resolve_tab(name, &data.tab_order, &data.tab_names, true) {
             Ok(ids) => ids,
             Err(e) => {
@@ -2007,11 +2007,11 @@ mod tests {
     #[test]
     fn matches_tabs_by_exact_name_only() {
         isolate_state();
-        let (adapter, data) = stub_adapter(&[("t1", "gapminder-login", SessionStatus::Active)]);
+        let (adapter, data) = stub_adapter(&[("t1", "work-login", SessionStatus::Active)]);
         let err = PlanError::default();
         let deps = build_plan_deps(&adapter, opts(&data, false, ConfigDirScope::All), &err);
-        assert_eq!((deps.match_tabs)("gapminder"), Vec::<String>::new());
-        assert_eq!((deps.match_tabs)("gapminder-login"), vec!["t1".to_string()]);
+        assert_eq!((deps.match_tabs)("work"), Vec::<String>::new());
+        assert_eq!((deps.match_tabs)("work-login"), vec!["t1".to_string()]);
     }
 
     // -- restore output parity --
@@ -2155,11 +2155,11 @@ mod tests {
     #[test]
     fn never_plans_a_plain_no_backend_spawn_for_an_id_only_in_a_non_default_config_dir() {
         let o = origin_fixture();
-        o.write_session(&o.alt_root, SESSION_ID, "gapminder-login");
+        o.write_session(&o.alt_root, SESSION_ID, "work-login");
 
         // A manifest that says nothing about accounts — the shape `sessions --json` emitted before it learned to
         // record one.
-        let p = o.plan_for(RestoreEntry { session_id: Some(SESSION_ID.into()), ..entry("gapminder-login", &o.repo) });
+        let p = o.plan_for(RestoreEntry { session_id: Some(SESSION_ID.into()), ..entry("work-login", &o.repo) });
 
         assert_eq!(p.action, RestoreAction::Spawn);
         assert_eq!(p.session_id.as_deref(), Some(SESSION_ID));
@@ -2175,8 +2175,8 @@ mod tests {
     #[test]
     fn infers_the_account_from_the_name_alone_with_no_session_id() {
         let o = origin_fixture();
-        o.write_session(&o.alt_root, SESSION_ID, "gapminder-login");
-        let p = o.plan_for(entry("gapminder-login", &o.repo));
+        o.write_session(&o.alt_root, SESSION_ID, "work-login");
+        let p = o.plan_for(entry("work-login", &o.repo));
         assert_eq!(p.action, RestoreAction::Spawn);
         assert_eq!(p.session_id.as_deref(), Some(SESSION_ID));
         assert_eq!(p.backend.as_deref(), Some("test-account"));
@@ -2201,7 +2201,7 @@ mod tests {
         let p = o.plan_for(RestoreEntry {
             session_id: Some(SESSION_ID.into()),
             backend: Some("test-account".into()),
-            ..entry("gapminder-login", &o.repo)
+            ..entry("work-login", &o.repo)
         });
         assert_eq!(p.backend.as_deref(), Some("test-account"));
         assert_eq!(p.session_id.as_deref(), Some(SESSION_ID));
@@ -2211,7 +2211,7 @@ mod tests {
 
     fn base() -> PlannedEntry {
         PlannedEntry {
-            entry: RestoreEntry { name: "gapminder-login".into(), dir: Some("/repo".into()), ..Default::default() },
+            entry: RestoreEntry { name: "work-login".into(), dir: Some("/repo".into()), ..Default::default() },
             session_id: Some("c1ae54cf-728b-40e5-a4a1-c34ac017968b".into()),
             dir: Some("/repo".into()),
             ..planned(RestoreAction::Attach)
@@ -2222,7 +2222,7 @@ mod tests {
     fn cds_and_resumes_by_id_under_the_default_account() {
         assert_eq!(
             build_resume_command(&base(), "--flag").unwrap(),
-            "cd \"/repo\" && claude --flag --resume c1ae54cf-728b-40e5-a4a1-c34ac017968b --name \"gapminder-login\""
+            "cd \"/repo\" && claude --flag --resume c1ae54cf-728b-40e5-a4a1-c34ac017968b --name \"work-login\""
         );
     }
 
@@ -2230,8 +2230,8 @@ mod tests {
     // conversation, because the id isn't in the default config dir.
     #[test]
     fn exports_the_config_dir_for_a_session_from_another_account() {
-        let cmd = build_resume_command(&PlannedEntry { config_dir: Some("/home/x/.claude-gapminder".into()), ..base() }, "").unwrap();
-        assert!(cmd.starts_with("cd \"/repo\" && CLAUDE_CONFIG_DIR=\"/home/x/.claude-gapminder\" claude --resume "), "{cmd}");
+        let cmd = build_resume_command(&PlannedEntry { config_dir: Some("/home/x/.claude-work".into()), ..base() }, "").unwrap();
+        assert!(cmd.starts_with("cd \"/repo\" && CLAUDE_CONFIG_DIR=\"/home/x/.claude-work\" claude --resume "), "{cmd}");
     }
 
     #[test]
@@ -2244,8 +2244,8 @@ mod tests {
 
     #[test]
     fn quotes_a_directory_containing_spaces() {
-        let cmd = build_resume_command(&PlannedEntry { dir: Some("/Users/x/Remember This".into()), ..base() }, "").unwrap();
-        assert!(cmd.starts_with("cd \"/Users/x/Remember This\" &&"), "{cmd}");
+        let cmd = build_resume_command(&PlannedEntry { dir: Some("/Users/x/My Project".into()), ..base() }, "").unwrap();
+        assert!(cmd.starts_with("cd \"/Users/x/My Project\" &&"), "{cmd}");
     }
 
     #[test]

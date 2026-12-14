@@ -7,7 +7,7 @@
 //! conversation instead of failing.
 //!
 //! So discovery searches every config dir cctabs knows about, and reports which one each session came from. That
-//! mapping is also how the backend is inferred: a session found in gapminder's config dir is a gapminder-backend
+//! mapping is also how the backend is inferred: a session found in work's config dir is a work-backend
 //! session, no extra bookkeeping required.
 //!
 //! cctabs-core's `records::claude_config_dirs` also adds every `~/.claude-<name>` folder no preset names. This port
@@ -24,7 +24,7 @@ use crate::core::config::home_dir;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClaudeConfigDir {
-    /// The directory CLAUDE_CONFIG_DIR points at, e.g. ~/.claude-gapminder.
+    /// The directory CLAUDE_CONFIG_DIR points at, e.g. ~/.claude-work.
     pub root: String,
     /// Where transcripts live: <root>/projects.
     pub projects_root: String,
@@ -180,7 +180,7 @@ mod tests {
 
     #[test]
     fn passes_an_explicit_list_through() {
-        let dirs = vec![dir("/a", "/a/projects", None), dir("/b", "/b/projects", Some("gapminder"))];
+        let dirs = vec![dir("/a", "/a/projects", None), dir("/b", "/b/projects", Some("work"))];
         assert_eq!(scope_to_dirs(&ConfigDirScope::Dirs(dirs.clone())), dirs);
     }
 
@@ -207,8 +207,8 @@ mod tests {
     #[test]
     fn reports_the_backend_and_dir_for_a_preset_owned_config_dir() {
         assert_eq!(
-            origin_of(&dir("/Users/x/.claude-gapminder", "/p", Some("gapminder"))),
-            SessionOrigin { backend: Some("gapminder".into()), config_dir: Some("/Users/x/.claude-gapminder".into()) }
+            origin_of(&dir("/Users/x/.claude-work", "/p", Some("work"))),
+            SessionOrigin { backend: Some("work".into()), config_dir: Some("/Users/x/.claude-work".into()) }
         );
     }
 

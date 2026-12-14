@@ -1,8 +1,7 @@
 //! Port of `src/core/codex.ts`: OpenAI's Codex CLI as the program in a tab, instead of Claude Code. Pure.
 //!
 //! Everything here was read off a real tab (Codex CLI 0.162.1, macOS, through the plugin's `screen` endpoint,
-//! 2026-10-15) or taken from the codex-support tab's measurements
-//! (~/Remember This/Notes/coordination/requests/cctabs-codex-support-2026-10-15.md):
+//! 2026-10-15) or taken from the Codex support work's measurements:
 //!
 //! ```text
 //!   trust     Trust this folder? …                     shown first in a git folder,

@@ -180,20 +180,20 @@ mod tests {
     fn round_trips_backend_and_config_dir() {
         // Shape emitted by `cctabs sessions --json` for a session living in a second Claude account's config dir.
         let out = parse(json!({ "workspaces": [{ "sessions": [{
-            "name": "gapminder-login",
-            "cwd": "/Users/motin/Dev/Projects/Gapminder",
+            "name": "work-login",
+            "cwd": "/Users/motin/Dev/Projects/Work",
             "session_id": "c1ae54cf-728b-40e5-a4a1-c34ac017968b",
-            "backend": "gapminder",
-            "config_dir": "/Users/motin/.claude-gapminder",
+            "backend": "work",
+            "config_dir": "/Users/motin/.claude-work",
         }] }] }));
         assert_eq!(
             out,
             vec![RestoreEntry {
-                name: "gapminder-login".into(),
-                dir: Some(resolve_path("/Users/motin/Dev/Projects/Gapminder")),
+                name: "work-login".into(),
+                dir: Some(resolve_path("/Users/motin/Dev/Projects/Work")),
                 session_id: Some("c1ae54cf-728b-40e5-a4a1-c34ac017968b".into()),
-                backend: Some("gapminder".into()),
-                config_dir: Some(resolve_path("/Users/motin/.claude-gapminder")),
+                backend: Some("work".into()),
+                config_dir: Some(resolve_path("/Users/motin/.claude-work")),
                 ..Default::default()
             }]
         );
@@ -210,8 +210,8 @@ mod tests {
 
     #[test]
     fn expands_tilde_in_a_config_dir() {
-        let e = &parse(json!([{ "name": "a", "dir": "/tmp/a", "config_dir": "~/.claude-gapminder" }]))[0];
-        assert_eq!(e.config_dir, Some(home("/.claude-gapminder")));
+        let e = &parse(json!([{ "name": "a", "dir": "/tmp/a", "config_dir": "~/.claude-work" }]))[0];
+        assert_eq!(e.config_dir, Some(home("/.claude-work")));
     }
 
     #[test]

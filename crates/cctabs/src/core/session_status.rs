@@ -873,7 +873,7 @@ Entertoconfirm·Esctocancel
     }
 
     const PLACEHOLDER_SCREEN: &str = "
-  ⏸ cctabs suspended — gapminder · 2.1MB · ~/Dev/gapminder
+  ⏸ cctabs suspended — work · 2.1MB · ~/Dev/work
     press Enter to resume
 ";
 
@@ -890,7 +890,7 @@ Entertoconfirm·Esctocancel
 
     #[test]
     fn stops_saying_suspended_once_the_tab_has_woken() {
-        let woken = format!("{PLACEHOLDER_SCREEN}w1a2b3c4\n\n▶ cctabs: resuming gapminder (w1a2b3c4)\n{IDLE_TAIL}");
+        let woken = format!("{PLACEHOLDER_SCREEN}w1a2b3c4\n\n▶ cctabs: resuming work (w1a2b3c4)\n{IDLE_TAIL}");
         assert!(!suspend_marker_showing(&woken));
         assert_eq!(classify_terminal_buffer(&woken), Idle);
     }

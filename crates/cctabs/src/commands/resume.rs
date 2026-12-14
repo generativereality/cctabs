@@ -487,7 +487,7 @@ fn run(ctx: &Ctx) -> anyhow::Result<()> {
     let adapter = require_adapter();
     let data = adapter.get_all_data()?;
     // Exact-name only. The prefix fallback is for hand-typed lookups; here the question is "does THIS session's tab
-    // already exist?", and a longer-named neighbour (`gapminder-login` for `gapminder`) answering yes makes resume
+    // already exist?", and a longer-named neighbour (`work-login` for `work`) answering yes makes resume
     // refuse with "already running" for a tab that isn't even open.
     let matching_tabs = adapter.resolve_tab(&display_name, &data.tab_order, &data.tab_names, true)?;
 

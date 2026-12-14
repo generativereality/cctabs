@@ -7,8 +7,7 @@
 //! Ollama-backed presets point ANTHROPIC_BASE_URL at Ollama's Anthropic-compatible /v1/messages endpoint
 //! (Ollama ≥ 0.14): <https://docs.ollama.com/openai>
 //!
-//! The `*-tee` variants route through the local logging proxy on :11500 (`npm run ollama-tee` in the motin-scripts
-//! repo) for wire-level inspection.
+//! The `*-tee` variants route through a local logging proxy on :11500 for wire-level inspection.
 //!
 //! The builtin presets, the `[backends.<name>]` parser and the merge over a builtin are cctabs-core's
 //! `backends::presets` (ported from this file; `rust-core.test.ts` ran both on the same config and got the same

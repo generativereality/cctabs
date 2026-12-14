@@ -85,7 +85,7 @@ fn is_dir(p: &str) -> anyhow::Result<bool> {
 // ---------------------------------------------------------------------------------------------------------------
 
 /// Convert an absolute path to Claude Code's project slug. Claude Code replaces any non-alphanumeric character
-/// (spaces, /, ., etc.) with '-'. Hyphens are preserved. Example: "/Users/me/Remember This" → "-Users-me-Remember-This".
+/// (spaces, /, ., etc.) with '-'. Hyphens are preserved. Example: "/Users/me/My Project" → "-Users-me-My-Project".
 pub fn path_to_project_slug(dir: &str) -> String {
     cctabs_core::records::project_slug(&resolve_path(dir))
 }
@@ -1076,7 +1076,7 @@ mod tests {
             ClaudeConfigDir {
                 root: alt_root.clone(),
                 projects_root: pjoin(&alt_root, "projects"),
-                backend: Some("gapminder".into()),
+                backend: Some("work".into()),
             },
         ];
         Multi { _g: vec![g1, g2, g3], default_root, alt_root, repo, dirs }
@@ -1102,13 +1102,13 @@ mod tests {
     #[test]
     fn finds_a_session_that_exists_only_in_a_non_default_config_dir() {
         let m = multi();
-        write_session(&m.in_alt(), &m.repo, "c1ae54cf-728b-40e5-a4a1-c34ac017968b", "gapminder-login", &m.repo, 1000);
-        assert!(find_sessions_by_name_globally("gapminder-login", &p(&m.in_default())).unwrap().is_empty());
-        let global = find_sessions_by_name_globally("gapminder-login", &m.scope()).unwrap();
+        write_session(&m.in_alt(), &m.repo, "c1ae54cf-728b-40e5-a4a1-c34ac017968b", "work-login", &m.repo, 1000);
+        assert!(find_sessions_by_name_globally("work-login", &p(&m.in_default())).unwrap().is_empty());
+        let global = find_sessions_by_name_globally("work-login", &m.scope()).unwrap();
         assert_eq!(global.iter().map(|x| x.id.as_str()).collect::<Vec<_>>(), vec!["c1ae54cf-728b-40e5-a4a1-c34ac017968b"]);
-        assert_eq!(find_sessions_by_name(&m.repo, "gapminder-login", &m.scope()).unwrap().len(), 1);
+        assert_eq!(find_sessions_by_name(&m.repo, "work-login", &m.scope()).unwrap().len(), 1);
         assert_eq!(
-            resolve_tab_session(&m.repo, "gapminder-login", &m.scope()).unwrap().unwrap().id,
+            resolve_tab_session(&m.repo, "work-login", &m.scope()).unwrap().unwrap().id,
             "c1ae54cf-728b-40e5-a4a1-c34ac017968b"
         );
     }
@@ -1123,7 +1123,7 @@ mod tests {
             resolve_tab_session(&m.repo, "work", &m.scope()).unwrap().unwrap().origin,
         ];
         for o in origins {
-            assert_eq!(o.backend.as_deref(), Some("gapminder"));
+            assert_eq!(o.backend.as_deref(), Some("work"));
             assert_eq!(o.config_dir.as_deref(), Some(m.alt_root.as_str()));
         }
     }
@@ -1147,7 +1147,7 @@ mod tests {
             all.iter().map(|x| x.id.as_str()).collect::<Vec<_>>(),
             vec!["eeeeeeee-0000-0000-0000-000000000004", "dddddddd-0000-0000-0000-000000000003"]
         );
-        assert_eq!(all[0].origin.backend.as_deref(), Some("gapminder"));
+        assert_eq!(all[0].origin.backend.as_deref(), Some("work"));
         assert_eq!(
             resolve_tab_session(&m.repo, "shared", &m.scope()).unwrap().unwrap().id,
             "eeeeeeee-0000-0000-0000-000000000004"
@@ -1158,13 +1158,13 @@ mod tests {
     fn reports_where_a_session_id_lives() {
         let m = multi();
         let id = "c1ae54cf-728b-40e5-a4a1-c34ac017968b";
-        write_session(&m.in_alt(), &m.repo, id, "gapminder-login", &m.repo, 1000);
+        write_session(&m.in_alt(), &m.repo, id, "work-login", &m.repo, 1000);
         for input in [id, "c1ae54cf"] {
             assert_eq!(
                 locate_session_by_id(input, None, &m.scope()).unwrap(),
                 Some(LocatedSession {
                     id: id.into(),
-                    origin: SessionOrigin { backend: Some("gapminder".into()), config_dir: Some(m.alt_root.clone()) },
+                    origin: SessionOrigin { backend: Some("work".into()), config_dir: Some(m.alt_root.clone()) },
                 })
             );
         }
@@ -1195,12 +1195,12 @@ mod tests {
     fn lists_names_from_every_config_dir_when_a_lookup_fails() {
         let m = multi();
         write_session(&m.in_default(), &m.repo, "aaaaaaaa-0000-0000-0000-00000000000a", "local-one", &m.repo, 1000);
-        write_session(&m.in_alt(), &m.repo, "bbbbbbbb-0000-0000-0000-00000000000b", "gapminder-one", &m.repo, 2000);
+        write_session(&m.in_alt(), &m.repo, "bbbbbbbb-0000-0000-0000-00000000000b", "work-one", &m.repo, 2000);
         let names = list_session_names(&m.repo, &m.scope()).unwrap();
         let mut sorted: Vec<&str> = names.iter().map(|n| n.name.as_str()).collect();
         sorted.sort();
-        assert_eq!(sorted, vec!["gapminder-one", "local-one"]);
-        assert_eq!(names.iter().find(|n| n.name == "gapminder-one").unwrap().backend.as_deref(), Some("gapminder"));
+        assert_eq!(sorted, vec!["work-one", "local-one"]);
+        assert_eq!(names.iter().find(|n| n.name == "work-one").unwrap().backend.as_deref(), Some("work"));
         assert!(names.iter().find(|n| n.name == "local-one").unwrap().backend.is_none());
     }
 
@@ -1295,6 +1295,6 @@ mod tests {
     #[test]
     fn slug_matches_the_ts_rule_for_ordinary_paths() {
         #[cfg(not(windows))]
-        assert_eq!(path_to_project_slug("/Users/me/Remember This"), "-Users-me-Remember-This");
+        assert_eq!(path_to_project_slug("/Users/me/My Project"), "-Users-me-My-Project");
     }
 }

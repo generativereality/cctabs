@@ -1031,12 +1031,12 @@ mod tests {
 
     // --- session origin ---
 
-    fn gapminder() -> ResolvedSession {
+    fn work() -> ResolvedSession {
         ResolvedSession {
             id: "sess-alpha".into(),
             dir: "/dir/alpha".into(),
-            backend: s("gapminder"),
-            config_dir: s("/home/x/.claude-gapminder"),
+            backend: s("work"),
+            config_dir: s("/home/x/.claude-work"),
         }
     }
     fn deps_with_origin<'a>(tabs: &[FakeTab], session: Option<ResolvedSession>, create_missing: bool) -> PlanDeps<'a> {
@@ -1047,23 +1047,23 @@ mod tests {
 
     #[test]
     fn carries_the_backend_onto_an_attach() {
-        let plan = plan_restore(&[m_entry("alpha")], &deps_with_origin(&[tab("t1", "alpha", S::Terminal)], Some(gapminder()), false));
+        let plan = plan_restore(&[m_entry("alpha")], &deps_with_origin(&[tab("t1", "alpha", S::Terminal)], Some(work()), false));
         assert_eq!(plan[0].action, A::Attach);
-        assert_eq!(plan[0].backend, s("gapminder"));
-        assert_eq!(plan[0].config_dir, s("/home/x/.claude-gapminder"));
+        assert_eq!(plan[0].backend, s("work"));
+        assert_eq!(plan[0].config_dir, s("/home/x/.claude-work"));
     }
 
     #[test]
     fn carries_the_backend_onto_a_recreate_and_a_spawn() {
         let recreate = plan_restore(
             &[m_entry("alpha")],
-            &deps_with_origin(&[tab("t1", "alpha", S::Unreadable).empty(true)], Some(gapminder()), false),
+            &deps_with_origin(&[tab("t1", "alpha", S::Unreadable).empty(true)], Some(work()), false),
         );
         assert_eq!(recreate[0].action, A::Recreate);
-        assert_eq!(recreate[0].backend, s("gapminder"));
-        let spawn = plan_restore(&[m_entry("alpha")], &deps_with_origin(&[], Some(gapminder()), true));
+        assert_eq!(recreate[0].backend, s("work"));
+        let spawn = plan_restore(&[m_entry("alpha")], &deps_with_origin(&[], Some(work()), true));
         assert_eq!(spawn[0].action, A::Spawn);
-        assert_eq!(spawn[0].backend, s("gapminder"));
+        assert_eq!(spawn[0].backend, s("work"));
     }
 
     #[test]
@@ -1077,7 +1077,7 @@ mod tests {
     #[test]
     fn lets_a_manifest_override_what_discovery_inferred() {
         let entry = RestoreEntry { backend: s("other-account"), ..m_entry("alpha") };
-        let plan = plan_restore(&[entry], &deps_with_origin(&[tab("t1", "alpha", S::Terminal)], Some(gapminder()), false));
+        let plan = plan_restore(&[entry], &deps_with_origin(&[tab("t1", "alpha", S::Terminal)], Some(work()), false));
         assert_eq!(plan[0].backend, s("other-account"));
         assert!(plan[0].config_dir.is_none());
     }
@@ -1085,7 +1085,7 @@ mod tests {
     #[test]
     fn keeps_a_manifest_config_dir_that_no_preset_names() {
         let entry = RestoreEntry { config_dir: s("/home/x/.claude-adhoc"), ..m_entry("alpha") };
-        let plan = plan_restore(&[entry], &deps_with_origin(&[], Some(gapminder()), true));
+        let plan = plan_restore(&[entry], &deps_with_origin(&[], Some(work()), true));
         assert_eq!(plan[0].action, A::Spawn);
         assert_eq!(plan[0].config_dir, s("/home/x/.claude-adhoc"));
     }

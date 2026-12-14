@@ -39,8 +39,8 @@ pub fn normalize_tab_name(raw: &str) -> String {
 ///
 /// `exact`: match by exact name (or exact id) only, with no prefix fallback. The prefix fallback is a convenience for
 /// hand-typed queries (`cctabs send gapm …`), but it is actively wrong when the question being asked is "does a tab
-/// for THIS session already exist?". A live tab named `gapminder-login` prefix-matches the query `gapminder`, so
-/// `cctabs resume gapminder` saw "already running" and refused to resume a session whose tab wasn't open at all.
+/// for THIS session already exist?". A live tab named `work-login` prefix-matches the query `work`, so
+/// `cctabs resume work` saw "already running" and refused to resume a session whose tab wasn't open at all.
 /// Callers deciding attach-vs-spawn must pass `exact: true`; callers resolving a user-typed target should not.
 pub fn match_tabs_by_name(query: &str, tab_ids: &[String], tab_names: &HashMap<String, String>, exact: bool) -> Vec<String> {
     let q = query.to_lowercase();
@@ -107,14 +107,14 @@ mod tests {
         v.iter().map(|s| s.to_string()).collect()
     }
     fn tabs() -> (Vec<String>, HashMap<String, String>) {
-        let p = [("aaaaaaaa-1111", "gapminder"), ("bbbbbbbb-2222", "gapminder-login"), ("cccccccc-3333", "Portfolio")];
+        let p = [("aaaaaaaa-1111", "work"), ("bbbbbbbb-2222", "work-login"), ("cccccccc-3333", "Portfolio")];
         (p.iter().map(|x| x.0.to_string()).collect(), map(&p))
     }
 
     #[test]
     fn prefers_an_exact_name_match_over_a_longer_prefix_match() {
         let (i, t) = tabs();
-        assert_eq!(match_tabs_by_name("gapminder", &i, &t, false), ids(&["aaaaaaaa-1111"]));
+        assert_eq!(match_tabs_by_name("work", &i, &t, false), ids(&["aaaaaaaa-1111"]));
     }
     #[test]
     fn matches_names_case_insensitively() {
@@ -147,14 +147,14 @@ mod tests {
     #[test]
     fn exact_mode_still_returns_the_exact_name_match() {
         let (i, t) = tabs();
-        assert_eq!(match_tabs_by_name("gapminder", &i, &t, true), ids(&["aaaaaaaa-1111"]));
+        assert_eq!(match_tabs_by_name("work", &i, &t, true), ids(&["aaaaaaaa-1111"]));
     }
-    // The regression: resuming "gapminder" prefix-matched the unrelated live "gapminder-login" tab, so restore/resume
+    // The regression: resuming "work" prefix-matched the unrelated live "work-login" tab, so restore/resume
     // concluded the session was already running and skipped it.
     #[test]
     fn exact_mode_does_not_match_a_longer_named_tab_by_prefix() {
-        let stale = map(&[("bbbbbbbb-2222", "gapminder-login")]);
-        assert_eq!(match_tabs_by_name("gapminder", &ids(&["bbbbbbbb-2222"]), &stale, true), Vec::<String>::new());
+        let stale = map(&[("bbbbbbbb-2222", "work-login")]);
+        assert_eq!(match_tabs_by_name("work", &ids(&["bbbbbbbb-2222"]), &stale, true), Vec::<String>::new());
     }
     #[test]
     fn exact_mode_does_not_match_a_name_prefix() {
@@ -187,7 +187,7 @@ mod tests {
     #[test]
     fn keeps_punctuation_that_is_part_of_the_name_not_a_status_marker() {
         // No space after the leading run, so it is not a marker.
-        assert_eq!(normalize_tab_name("~/Remember This"), "~/Remember This");
+        assert_eq!(normalize_tab_name("~/My Project"), "~/My Project");
         assert_eq!(normalize_tab_name("@scope/pkg — build"), "@scope/pkg — build");
     }
     #[test]
