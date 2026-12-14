@@ -10,3 +10,7 @@ docs/.vitepress/cache/
 related-repos/
 tabby-plugin/node_modules/
 tabby-plugin/dist/
+
+# Rust core (crates/)
+target/
+crates/cctabs-core-node/*.node

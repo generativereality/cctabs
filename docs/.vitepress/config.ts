@@ -9,6 +9,8 @@ export default defineConfig({
   description: ogDescription,
   lang: 'en-US',
   cleanUrls: true,
+  // Design notes for contributors, not a page of the site (docs/rust-core.md: the Rust core).
+  srcExclude: ['rust-core.md'],
 
   sitemap: {
     hostname: siteUrl,
