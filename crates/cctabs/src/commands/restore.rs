@@ -2282,7 +2282,12 @@ mod tests {
         };
         let cmd = build_resume_command(&p, "--claude-only-flag").unwrap();
         assert!(cmd.contains("cd '/scratch/with spaces'"), "{cmd}");
-        assert!(cmd.contains("codex 'resume'"), "{cmd}");
+        // On Windows (Git Bash) cctabs itself launches Codex, with the arguments encoded (open_codex::LAUNCH_ARG).
+        if cfg!(windows) {
+            assert!(cmd.contains(crate::core::open_codex::LAUNCH_ARG), "{cmd}");
+        } else {
+            assert!(cmd.contains("codex 'resume'"), "{cmd}");
+        }
         assert!(!cmd.contains("--claude-only-flag"));
     }
 
