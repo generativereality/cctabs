@@ -34,5 +34,15 @@ use crate::cli::Command;
 /// Every command under the name it is typed as, in gunshi's help order (`src/commands/index.ts`).
 /// Filled in as the commands are ported: each command file exports `pub const COMMAND: Command`.
 pub fn registry() -> Vec<(&'static str, Command)> {
-    vec![]
+    vec![
+        ("whoami", whoami::COMMAND),
+        ("scrollback", scrollback::COMMAND),
+        ("key", key::COMMAND),
+        ("config", config_cmd::COMMAND),
+        ("backends", backends::COMMAND),
+        ("account", account::COMMAND),
+        ("doctor", doctor::COMMAND),
+        ("sort", sort::COMMAND),
+        ("color", color::COMMAND),
+    ]
 }

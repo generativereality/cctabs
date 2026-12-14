@@ -33,12 +33,22 @@ pub fn render(msg: &str) -> String {
     out
 }
 
+/// `log-format.ts`'s `unpadBadge`, applied to the whole formatted line as cctabs did: one leading and one
+/// trailing newline go (so `consola.log('Available backends:\n')` printed no blank line after it).
+fn unpad(line: String) -> String {
+    let s = line.strip_prefix('\n').unwrap_or(&line);
+    let s = s.strip_suffix('\n').unwrap_or(s);
+    s.to_string()
+}
+
 fn out(line: String) {
+    let line = unpad(line);
     let mut o = std::io::stdout().lock();
     let _ = writeln!(o, "{line}");
 }
 
 fn err(line: String) {
+    let line = unpad(line);
     let mut e = std::io::stderr().lock();
     let _ = writeln!(e, "{line}");
 }
