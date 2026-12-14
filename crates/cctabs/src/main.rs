@@ -11,6 +11,12 @@ mod types;
 use cli::Parsed;
 
 fn main() {
+    // `cctabs sessions | head` closes the pipe early: end quietly like a C program (and Node) does, rather than
+    // panicking on the next print.
+    #[cfg(unix)]
+    unsafe {
+        libc::signal(libc::SIGPIPE, libc::SIG_DFL);
+    }
     let argv: Vec<String> = std::env::args().skip(1).collect();
     std::process::exit(run(argv));
 }

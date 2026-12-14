@@ -412,6 +412,8 @@ pub fn command_help(cmd: &Command) -> String {
         let pad = w.saturating_sub(l.chars().count());
         s.push_str(&format!("  {l}{}{d}\n", " ".repeat(pad)));
     }
+    // gunshi ends a command's help with one more empty line.
+    s.push('\n');
     s
 }
 
