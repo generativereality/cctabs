@@ -21,6 +21,14 @@ fn run(argv: Vec<String>) -> i32 {
         core::version_check::run_check();
         return 0;
     }
+    // What a Windows tab runs in place of the old Node bootstraps: a Codex launch, and a cmd.exe suspended-tab
+    // placeholder. Hidden, never listed in help, and no update check (their stdout is the tab).
+    if argv.first().map(|s| s.as_str()) == Some(core::open_codex::LAUNCH_ARG) {
+        return core::open_codex::run_launch(&argv[1..]);
+    }
+    if argv.first().map(|s| s.as_str()) == Some(core::codex_placeholder::PLACEHOLDER_ARG) {
+        return core::codex_placeholder::run_placeholder(&argv[1..]);
+    }
     let registry = commands::registry();
     // The update check: stderr only, never stdout (stdout is data for `--json` readers).
     core::version_check::notify_if_outdated();
