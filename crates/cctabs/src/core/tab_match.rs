@@ -197,7 +197,7 @@ mod tests {
     }
 
     fn named() -> Vec<(String, String)> {
-        [("t1", "dal"), ("t2", "✳ naf-release"), ("t3", "other")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect()
+        [("t1", "box"), ("t2", "✳ my-release"), ("t3", "other")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect()
     }
     fn pairs(v: &[(String, String)]) -> impl Iterator<Item = (&String, &String)> {
         v.iter().map(|(a, b)| (a, b))
@@ -206,17 +206,17 @@ mod tests {
     #[test]
     fn tabs_named_finds_case_only_twins() {
         let n = named();
-        assert_eq!(tabs_named("DAL", pairs(&n), None), ids(&["t1"]));
+        assert_eq!(tabs_named("BOX", pairs(&n), None), ids(&["t1"]));
     }
     #[test]
     fn tabs_named_sees_through_a_status_glyph() {
         let n = named();
-        assert_eq!(tabs_named("naf-release", pairs(&n), None), ids(&["t2"]));
+        assert_eq!(tabs_named("my-release", pairs(&n), None), ids(&["t2"]));
     }
     #[test]
     fn tabs_named_does_not_count_the_tab_being_renamed() {
         let n = named();
-        assert_eq!(tabs_named("dal", pairs(&n), Some("t1")), Vec::<String>::new());
+        assert_eq!(tabs_named("box", pairs(&n), Some("t1")), Vec::<String>::new());
     }
     #[test]
     fn warns_only_on_a_clash() {
@@ -224,6 +224,6 @@ mod tests {
         assert_eq!(name_clash_warning("x", &[], &m), None);
         assert!(name_clash_warning("DAL", &ids(&["t1"]), &m).unwrap().contains("[t1]"));
         // A HashMap works directly where order does not matter.
-        assert_eq!(tabs_named("dal", &m, None), ids(&["t1"]));
+        assert_eq!(tabs_named("box", &m, None), ids(&["t1"]));
     }
 }
