@@ -20,7 +20,7 @@
 use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -199,9 +199,20 @@ fn spawn_check() {
 }
 
 /// Ask the npm registry for the latest version. `None` on any failure.
+///
+/// Through `curl` (on macOS, Linux and Windows 10+), not an HTTPS client in cctabs: this is the only HTTPS
+/// request cctabs makes, and a TLS stack would be most of the program's size and a C build on every platform.
 pub fn fetch_latest() -> Option<String> {
-    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(3)).build();
-    let v: serde_json::Value = agent.get(REGISTRY_URL).call().ok()?.into_json().ok()?;
+    let out = std::process::Command::new("curl")
+        .args(["-fsSL", "--max-time", "3", REGISTRY_URL])
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).ok()?;
     v.get("version")?.as_str().map(String::from)
 }
 
