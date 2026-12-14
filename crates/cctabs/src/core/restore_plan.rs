@@ -390,7 +390,7 @@ pub fn plan_restore(entries: &[RestoreEntry], deps: &PlanDeps) -> Vec<PlannedEnt
     let mut planned: Vec<PlannedEntry> = Vec::new();
 
     for (entry, p) in entries.iter().zip(pending.iter_mut()) {
-        // A name is not an identity. Two different sessions can carry the same name (2026-10-10: two `naf-release`
+        // A name is not an identity. Two different sessions can carry the same name (2026-10-10: two `my-release`
         // sessions in different repos), and a manifest entry naming its own session id that no earlier claimant of
         // the name holds is a separate tab, not a duplicate. It can't have the tab the name resolved to — that
         // belongs to the claimant — so it gets its own.
@@ -1116,7 +1116,7 @@ mod tests {
 
     #[test]
     fn restores_two_different_sessions_that_share_a_name_both_of_them() {
-        let plan = plan_restore(&[m_entry_id("naf-release", "S1"), m_entry_id("naf-release", "S2")], &by_id(&[], HashMap::new(), true));
+        let plan = plan_restore(&[m_entry_id("my-release", "S1"), m_entry_id("my-release", "S2")], &by_id(&[], HashMap::new(), true));
         let got: Vec<_> = plan.iter().map(|p| (p.action, p.session_id.clone())).collect();
         assert_eq!(got, vec![(A::Spawn, s("S1")), (A::Spawn, s("S2"))]);
     }
@@ -1124,8 +1124,8 @@ mod tests {
     #[test]
     fn gives_the_second_same_named_session_its_own_tab_rather_than_the_first_ones() {
         let plan = plan_restore(
-            &[m_entry_id("naf-release", "S1"), m_entry_id("naf-release", "S2")],
-            &by_id(&[tab("t1", "naf-release", S::Terminal)], HashMap::new(), true),
+            &[m_entry_id("my-release", "S1"), m_entry_id("my-release", "S2")],
+            &by_id(&[tab("t1", "my-release", S::Terminal)], HashMap::new(), true),
         );
         let got: Vec<_> = plan.iter().map(|p| (p.action, p.tab_id.clone(), p.session_id.clone())).collect();
         assert_eq!(got, vec![(A::Attach, s("t1"), s("S1")), (A::Spawn, None, s("S2"))]);
@@ -1134,8 +1134,8 @@ mod tests {
     #[test]
     fn still_skips_a_same_named_entry_when_the_first_ones_session_is_unknown() {
         let plan = plan_restore(
-            &[m_entry("naf-release"), m_entry_id("naf-release", "S2")],
-            &by_id(&[tab("t1", "naf-release", S::Active)], HashMap::new(), true),
+            &[m_entry("my-release"), m_entry_id("my-release", "S2")],
+            &by_id(&[tab("t1", "my-release", S::Active)], HashMap::new(), true),
         );
         assert_eq!(actions(&plan), vec![A::AlreadyRunning, A::AlreadyRunning]);
     }
@@ -1143,8 +1143,8 @@ mod tests {
     #[test]
     fn spawns_a_same_named_session_beside_a_running_one_that_holds_a_different_session() {
         let plan = plan_restore(
-            &[m_entry_id("naf-release", "S1"), m_entry_id("naf-release", "S2")],
-            &by_id(&[tab("t1", "naf-release", S::Active)], HashMap::new(), true),
+            &[m_entry_id("my-release", "S1"), m_entry_id("my-release", "S2")],
+            &by_id(&[tab("t1", "my-release", S::Active)], HashMap::new(), true),
         );
         let got: Vec<_> = plan.iter().map(|p| (p.action, p.session_id.clone())).collect();
         assert_eq!(got, vec![(A::AlreadyRunning, None), (A::Spawn, s("S2"))]);

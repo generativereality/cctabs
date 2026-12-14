@@ -84,7 +84,7 @@ mod tests {
 
     #[test]
     fn accepts_ordinary_names_spaces_included() {
-        assert_eq!(invalid_name_reason("naf-release vault"), None);
+        assert_eq!(invalid_name_reason("my-release vault"), None);
     }
     #[test]
     fn rejects_empty_and_whitespace_only_names() {

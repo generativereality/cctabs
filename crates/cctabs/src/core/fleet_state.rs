@@ -426,8 +426,8 @@ mod tests {
     }
     #[test]
     fn refuses_a_fleet_that_would_not_restore_cleanly_and_says_why() {
-        let r = check_capture(&["a"], &["a"], &["dal: two tabs share this name"]);
-        assert!(r.unwrap_err().contains("dal: two tabs share this name"));
+        let r = check_capture(&["a"], &["a"], &["box: two tabs share this name"]);
+        assert!(r.unwrap_err().contains("box: two tabs share this name"));
     }
 
     #[test]

@@ -222,7 +222,7 @@ mod tests {
     fn warns_only_on_a_clash() {
         let m: HashMap<String, String> = named().into_iter().collect();
         assert_eq!(name_clash_warning("x", &[], &m), None);
-        assert!(name_clash_warning("DAL", &ids(&["t1"]), &m).unwrap().contains("[t1]"));
+        assert!(name_clash_warning("BOX", &ids(&["t1"]), &m).unwrap().contains("[t1]"));
         // A HashMap works directly where order does not matter.
         assert_eq!(tabs_named("box", &m, None), ids(&["t1"]));
     }
