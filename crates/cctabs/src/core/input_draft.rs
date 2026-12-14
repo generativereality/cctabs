@@ -360,7 +360,7 @@ mod tests {
 
     #[test]
     fn is_unknown_for_a_shell_or_a_box_cut_off_at_the_bottom() {
-        assert_eq!(read_input_draft(&screen(&["motin@mbp ~ %"])).state(), "unknown");
+        assert_eq!(read_input_draft(&screen(&["me@mbp ~ %"])).state(), "unknown");
         assert_eq!(read_input_draft(&screen(&[&rule_line(), "❯ cut off"])).state(), "unknown");
         assert_eq!(read_input_draft(&[]).state(), "unknown");
     }
@@ -402,7 +402,7 @@ mod tests {
     }
     #[test]
     fn codex_does_not_read_a_shell_prompt_drawn_with_chevron_as_a_codex_box() {
-        assert_eq!(read_input_draft(&screen(&["motin › ls", "a b c", "motin › "])).state(), "unknown");
+        assert_eq!(read_input_draft(&screen(&["me › ls", "a b c", "me › "])).state(), "unknown");
     }
 
     // Claude Code's prompt suggestion — the guess at your next message that Tab accepts — is drawn as the input's

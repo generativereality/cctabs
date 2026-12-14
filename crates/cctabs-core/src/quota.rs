@@ -299,7 +299,7 @@ mod tests {
         let later = account_quota(&all, DEFAULT_ACCOUNT, 600).unwrap();
         assert_eq!(later.five_hour, None, "the 5-hour window reset at 500");
         assert!(later.seven_day.is_some());
-        assert!(account_quota(&all, "dal", 0).is_none());
+        assert!(account_quota(&all, "dev", 0).is_none());
     }
 
     #[test]

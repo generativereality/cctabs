@@ -1092,7 +1092,7 @@ mod tests {
             (0usize, Outcome::Pending),
             move |&(cursor, outcome)| match outcome {
                 Outcome::Trusted => "⏵⏵ auto mode on (shift+tab to cycle) · ← for agents".into(),
-                Outcome::Exited => "motin@host ~ %".into(),
+                Outcome::Exited => "me@host ~ %".into(),
                 Outcome::Pending => {
                     "Quick safety check: Is this a project you created or one you trust?\n".to_string()
                         + &options

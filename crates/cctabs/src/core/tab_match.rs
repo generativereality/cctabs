@@ -46,7 +46,7 @@ pub fn match_tabs_by_name(query: &str, tab_ids: &[String], tab_names: &HashMap<S
     let q = query.to_lowercase();
     let name = |tid: &String| tab_names.get(tid).map(|s| s.as_str()).unwrap_or("");
 
-    // The name exactly as typed wins over its case-only twins: `dal` and `DAL` are two tabs, and `close dal` must not
+    // The name exactly as typed wins over its case-only twins: `box` and `BOX` are two tabs, and `close box` must not
     // call that ambiguous (2026-10-10).
     let exact_case: Vec<String> = tab_ids.iter().filter(|t| tab_names.get(*t).map(|n| n == query).unwrap_or(false)).cloned().collect();
     if !exact_case.is_empty() {
@@ -123,20 +123,20 @@ mod tests {
     }
     #[test]
     fn lets_an_exact_case_match_win_over_a_case_only_twin() {
-        // `dal` and `DAL` are two tabs; `close dal` used to call that ambiguous.
-        let names = map(&[("d1", "dal"), ("d2", "DAL")]);
-        assert_eq!(match_tabs_by_name("dal", &ids(&["d1", "d2"]), &names, false), ids(&["d1"]));
-        assert_eq!(match_tabs_by_name("DAL", &ids(&["d1", "d2"]), &names, true), ids(&["d2"]));
+        // `box` and `BOX` are two tabs; `close box` used to call that ambiguous.
+        let names = map(&[("d1", "box"), ("d2", "BOX")]);
+        assert_eq!(match_tabs_by_name("box", &ids(&["d1", "d2"]), &names, false), ids(&["d1"]));
+        assert_eq!(match_tabs_by_name("BOX", &ids(&["d1", "d2"]), &names, true), ids(&["d2"]));
     }
     #[test]
     fn stays_ambiguous_when_no_candidate_matches_the_case_exactly() {
-        let names = map(&[("d1", "dal"), ("d2", "DAL")]);
-        assert_eq!(match_tabs_by_name("Dal", &ids(&["d1", "d2"]), &names, false), ids(&["d1", "d2"]));
+        let names = map(&[("d1", "box"), ("d2", "BOX")]);
+        assert_eq!(match_tabs_by_name("Box", &ids(&["d1", "d2"]), &names, false), ids(&["d1", "d2"]));
     }
     #[test]
     fn falls_back_to_name_prefixes_when_nothing_matches_exactly() {
         let (i, t) = tabs();
-        assert_eq!(match_tabs_by_name("gapm", &i, &t, false), ids(&["aaaaaaaa-1111", "bbbbbbbb-2222"]));
+        assert_eq!(match_tabs_by_name("wor", &i, &t, false), ids(&["aaaaaaaa-1111", "bbbbbbbb-2222"]));
     }
     #[test]
     fn falls_back_to_id_prefixes() {
@@ -159,7 +159,7 @@ mod tests {
     #[test]
     fn exact_mode_does_not_match_a_name_prefix() {
         let (i, t) = tabs();
-        assert_eq!(match_tabs_by_name("gapm", &i, &t, true), Vec::<String>::new());
+        assert_eq!(match_tabs_by_name("wor", &i, &t, true), Vec::<String>::new());
     }
     #[test]
     fn exact_mode_does_not_match_an_id_prefix_but_does_match_a_full_id() {

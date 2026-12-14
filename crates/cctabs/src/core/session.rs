@@ -1199,7 +1199,7 @@ mod tests {
         let names = list_session_names(&m.repo, &m.scope()).unwrap();
         let mut sorted: Vec<&str> = names.iter().map(|n| n.name.as_str()).collect();
         sorted.sort();
-        assert_eq!(sorted, vec!["work-one", "local-one"]);
+        assert_eq!(sorted, vec!["local-one", "work-one"]);
         assert_eq!(names.iter().find(|n| n.name == "work-one").unwrap().backend.as_deref(), Some("work"));
         assert!(names.iter().find(|n| n.name == "local-one").unwrap().backend.is_none());
     }

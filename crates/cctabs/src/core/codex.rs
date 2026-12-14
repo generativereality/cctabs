@@ -336,7 +336,7 @@ mod tests {
     fn reads_busy_and_idle() {
         assert_eq!(codex_status(BUSY), Some(SessionStatus::Active));
         assert_eq!(codex_status(DONE), Some(SessionStatus::Idle));
-        assert_eq!(codex_status("motin@mbp ~ %"), None);
+        assert_eq!(codex_status("me@mbp ~ %"), None);
     }
 
     #[test]

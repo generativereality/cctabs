@@ -181,19 +181,19 @@ mod tests {
         // Shape emitted by `cctabs sessions --json` for a session living in a second Claude account's config dir.
         let out = parse(json!({ "workspaces": [{ "sessions": [{
             "name": "work-login",
-            "cwd": "/Users/motin/Dev/Projects/Work",
+            "cwd": "/Users/me/Dev/Projects/Work",
             "session_id": "c1ae54cf-728b-40e5-a4a1-c34ac017968b",
             "backend": "work",
-            "config_dir": "/Users/motin/.claude-work",
+            "config_dir": "/Users/me/.claude-work",
         }] }] }));
         assert_eq!(
             out,
             vec![RestoreEntry {
                 name: "work-login".into(),
-                dir: Some(resolve_path("/Users/motin/Dev/Projects/Work")),
+                dir: Some(resolve_path("/Users/me/Dev/Projects/Work")),
                 session_id: Some("c1ae54cf-728b-40e5-a4a1-c34ac017968b".into()),
                 backend: Some("work".into()),
-                config_dir: Some(resolve_path("/Users/motin/.claude-work")),
+                config_dir: Some(resolve_path("/Users/me/.claude-work")),
                 ..Default::default()
             }]
         );

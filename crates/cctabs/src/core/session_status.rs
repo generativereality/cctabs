@@ -597,7 +597,7 @@ Ithendidtheotherthing.
 
     #[test]
     fn reports_a_bare_shell_as_terminal_while_claude_ui_lingers() {
-        let exited = format!("{IDLE_TAIL}\nmotin@mbp cctabs %");
+        let exited = format!("{IDLE_TAIL}\nme@mbp cctabs %");
         assert_eq!(classify_terminal_buffer(&exited), Terminal);
     }
 
@@ -635,7 +635,7 @@ Ithendidtheotherthing.
     #[test]
     fn returns_nothing_when_there_is_no_footer() {
         assert_eq!(parse_permission_mode(""), None);
-        assert_eq!(parse_permission_mode("motin@mbp cctabs %"), None);
+        assert_eq!(parse_permission_mode("me@mbp cctabs %"), None);
     }
 
     #[test]
@@ -662,7 +662,7 @@ Ithendidtheotherthing.
     const TRUST_DIALOG: &str = "
 ──────────────────────────────────────────
 Accessingworkspace:
-/Users/motin/Dev/Projects/generativereality/cctabs
+/Users/me/Dev/Projects/generativereality/cctabs
 Quicksafetycheck:Isthisaprojectyoucreatedoroneyoutrust?(Likeyourowncode,awell-knownopensourceproject,orworkfromyourteam).Ifnot,takeamomenttoreview
 what'sinthisfolderfirst.
 ClaudeCode'llbeabletoread,edit,andexecutefileshere.
