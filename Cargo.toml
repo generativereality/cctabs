@@ -1,0 +1,12 @@
+[workspace]
+resolver = "2"
+members = ["crates/cctabs-core", "crates/cctabs-core-node"]
+
+[workspace.package]
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/generativereality/cctabs"
+
+[profile.release]
+lto = true
+strip = "symbols"
