@@ -3,6 +3,15 @@
 All notable changes to **cctabs** are listed here. The user-facing version of this
 page lives at [cctabs.com/changelog](https://cctabs.com/changelog).
 
+## 0.10.0 — 2026-12-15
+
+- **cctabs is one native program now, written in Rust. It no longer needs Node.** All 29 commands do what they did in 0.9.0 and print the same words: on a 59-tab fleet `sessions --json` came out byte-identical to 0.9.0's, and `sessions`, `list`, `transcript` and every command's `--help` read the same. Before the release it restarted a whole fleet (`restart --all`): 19 of 19 tabs came back with their sessions, each in its own tab.
+- **It starts at once.** `cctabs --version` takes 0.01 s instead of 0.5–0.7 s, and `cctabs sessions` took 4.3 s instead of 6.9 s on the same fleet.
+- **Install as before, or without npm.** `npm install -g @generativereality/cctabs` still works: the package carries native builds for macOS (arm64, x64), Linux (x64, arm64) and Windows (x64, arm64), and on macOS and Linux the install puts the native program in place of the launcher. New: `install.sh` downloads the build from the GitHub Release, with no npm. Going back: `npm install -g @generativereality/cctabs@0.9.0`.
+- **Windows runs no Node either.** The Codex placeholder and the Windows Codex launch were small Node scripts; cctabs runs both itself now.
+- **`doctor` checks that a new shell finds `cctabs`,** where it used to check for `node`.
+- The Tabby plugin is unchanged: it runs inside Tabby, and cctabs reaches it over local HTTP as before.
+
 ## 0.9.0 — 2026-12-13
 
 - **Herdr support, on macOS.** cctabs now runs in [Herdr](https://herdr.dev), the terminal multiplexer for coding agents, with nothing to install: it drives Herdr through the `herdr` CLI. A cctabs tab is a Herdr tab, opened in the workspace you run cctabs from (outside Herdr: a workspace already holding the folder, else a new one named after it). `new`, `list`, `sessions`, `send`, `rename`, `close`, `suspend`, `restore` (suspended tabs included), `resume`, `prepare-reboot` and `doctor` work. Prompts go through Herdr's `agent prompt`, which reports the turn starting (`✔ Sent … (Herdr: turn started)`); busy/idle comes from Herdr's agent detection; each pane's shell pid comes from Herdr. Herdr's screen read keeps dimming, so Claude's prompt suggestion is told from a typed draft as in Tabby. Outside a Herdr pane cctabs uses Herdr's default session, or the one `HERDR_SESSION` names. No tab colours or `sort` (Herdr's CLI has neither), and no `restart-app`: Herdr's server keeps every pane running when you detach. Tested live on macOS with Herdr 0.9.5; Linux is untested.
