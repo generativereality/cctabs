@@ -540,12 +540,12 @@ Checks:
 
 - **Terminal** — which backend was detected, and how (env sniffing, a
   `CCTABS_TERMINAL` override, or the Tabby plugin probe used over SSH).
-- **Spawned shell PATH** — whether a login+interactive `zsh` can find `node`.
+- **Spawned shell PATH** — whether a login+interactive `zsh` can find `cctabs`.
   This is the canonical macOS PATH-sourcing failure: when it breaks, tabs spawn
-  but Claude Code and plugin MCPs can't start inside them.
+  but the session inside them can't run cctabs, and plugin MCPs can't start.
 - **cctabs skill** — whether the skill Claude Code has installed is older than
   this CLI. They update through different channels (the plugin marketplace and
-  npm), and a stale skill can lack what the CLI now does.
+  the CLI's own install), and a stale skill can lack what the CLI now does.
 - **Tabby cctabs plugin** — whether the companion plugin answers on
   `127.0.0.1:3300`, and which version.
 

@@ -97,7 +97,7 @@ Suggested, in `cctabs new` when `--prompt`/`--file` is given:
 1. Resolve the target's repo root (`git rev-parse --path-format=absolute
    --git-common-dir`, strip `/.git`; fall back to the dir itself).
 2. Read `projects[<root>].hasTrustDialogAccepted` from `${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json`.
-   `src/core/config-dirs.ts` already enumerates config dirs and already carries the
+   `crates/cctabs/src/core/config_dirs.rs` already enumerates config dirs and already carries the
    backend→config-dir inference this needs.
 3. If not `true`, **refuse before spawning**, naming the path and printing both the
    `printf '\033[B' | cctabs send <tab>` unblock and the bare-spawn alternative.

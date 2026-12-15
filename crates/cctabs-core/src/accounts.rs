@@ -259,8 +259,8 @@ mod tests {
             PathBuf::from("/Users/a/.claude.json")
         );
         assert_eq!(
-            state_file(home, Some(Path::new("/Users/a/.claude-dal"))),
-            PathBuf::from("/Users/a/.claude-dal/.claude.json")
+            state_file(home, Some(Path::new("/Users/a/.claude-dev"))),
+            PathBuf::from("/Users/a/.claude-dev/.claude.json")
         );
     }
 
@@ -325,11 +325,11 @@ mod tests {
         )
         .unwrap();
         std::fs::create_dir_all(home.path().join(".claude-client-x")).unwrap();
-        let dal = home.path().join(".claude-dal");
-        std::fs::create_dir_all(&dal).unwrap();
+        let client = home.path().join(".claude-dev");
+        std::fs::create_dir_all(&client).unwrap();
         std::fs::write(
-            dal.join(".claude.json"),
-            r#"{"oauthAccount":{"emailAddress":"dal@example.com","seatTier":"unassigned"}}"#,
+            client.join(".claude.json"),
+            r#"{"oauthAccount":{"emailAddress":"dev@example.com","seatTier":"unassigned"}}"#,
         )
         .unwrap();
         std::fs::create_dir_all(home.path().join(".claude-Bad Name")).unwrap();
@@ -345,9 +345,9 @@ mod tests {
                     no_seat: false
                 },
                 Account {
-                    name: "dal".into(),
+                    name: "dev".into(),
                     signed_in: true,
-                    email: Some("dal@example.com".into()),
+                    email: Some("dev@example.com".into()),
                     no_seat: true
                 },
                 Account {
@@ -394,8 +394,8 @@ mod tests {
             "work"
         );
         assert_eq!(
-            account_of(Some("C:\\Users\\a\\.claude-dal"), "C:\\Users\\a"),
-            "dal"
+            account_of(Some("C:\\Users\\a\\.claude-dev"), "C:\\Users\\a"),
+            "dev"
         );
         assert_eq!(
             account_of(Some("/elsewhere/claude-work"), "/Users/a"),

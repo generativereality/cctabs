@@ -17,7 +17,7 @@ description: Install cctabs as a Claude Code plugin or via npm, then open your f
   want a new terminal supported, point Claude Code at
   [the repo](https://github.com/generativereality/cctabs), share the
   error, and ask it to investigate + open a PR — the backend interface is
-  small ([`TerminalAdapter`](https://github.com/generativereality/cctabs/blob/main/src/core/adapter.ts)).
+  small ([`TerminalAdapter`](https://github.com/generativereality/cctabs/blob/main/crates/cctabs/src/core/adapter.rs)).
 
   ::: warning Wave Terminal is no longer supported
   Wave was supported through 0.4.x and was withdrawn in **0.5.0**: tabs would
@@ -27,7 +27,6 @@ description: Install cctabs as a Claude Code plugin or via npm, then open your f
   them back by name once Tabby is set up.
   :::
 - [Claude Code](https://claude.ai/code) — `claude` on your PATH
-- Node.js ≥ 20
 
 **One-time setup:** install the cctabs plugin from Tabby → **Settings → Plugins** (search "cctabs"), or run `cctabs install-tabby-plugin` from inside a Tabby tab. To sideload a dev build instead, see [`tabby-plugin/README.md`](https://github.com/generativereality/cctabs/tree/main/tabby-plugin). Restart Tabby afterwards.
 

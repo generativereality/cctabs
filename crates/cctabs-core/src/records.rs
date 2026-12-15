@@ -533,9 +533,9 @@ mod tests {
     fn the_config_folders_are_the_environments_the_own_the_accounts_and_the_presets_each_once() {
         let home = tempfile::tempdir().unwrap();
         let h = home.path();
-        std::fs::create_dir_all(h.join(".claude-dal")).unwrap();
+        std::fs::create_dir_all(h.join(".claude-client")).unwrap();
         std::fs::create_dir_all(h.join(".claude-Not ok")).unwrap();
-        let env = h.join(".claude-dal").to_string_lossy().into_owned();
+        let env = h.join(".claude-client").to_string_lossy().into_owned();
         let got = claude_config_dirs(
             h,
             Some(&env),
@@ -544,7 +544,7 @@ mod tests {
         assert_eq!(
             got,
             vec![
-                h.join(".claude-dal"),
+                h.join(".claude-client"),
                 h.join(".claude"),
                 PathBuf::from("/work/claude-x")
             ]

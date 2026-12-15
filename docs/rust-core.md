@@ -14,31 +14,18 @@ folders) is an argument, so the same code runs on macOS, Linux and Windows. Depe
 
 | Module | What it does | TS counterpart in cctabs |
 |---|---|---|
-| `accounts` | Account name rule (`account_name_problem`, with cctabs' wording), `~/.claude-<name>`, which file holds a sign-in (`state_file`), whether it is signed in, the accounts in a home folder, `account_of` (config folder to account name) | `src/core/account.ts` |
-| `records` | Claude Code's project folder slug, `real_dir`, `projects_root`, every config folder, finding a record by id, metadata trailers, the folder a record worked in, the folder to file a copy under, removing bridge lines, copying a record and its sidecar, finding a Codex rollout | `src/core/session.ts`, `session-copy.ts`, `transcript.ts`, `transcript-kind.ts`, `config-dirs.ts`, `worktree.ts` (`repoRootOf`) |
-| `transcript` | A record's last messages (the agent's words and one line per tool call, never tool results), for Claude and Codex; `clip`, `tool_line`, `parse_iso`, reading a file's tail | partly `src/core/transcript.ts` (`parseAssistantTurns` reads text only) |
+| `accounts` | Account name rule (`account_name_problem`, with cctabs' wording), `~/.claude-<name>`, which file holds a sign-in (`state_file`), whether it is signed in, the accounts in a home folder, `account_of` (config folder to account name) | `crates/cctabs/src/core/account.rs` |
+| `records` | Claude Code's project folder slug, `real_dir`, `projects_root`, every config folder, finding a record by id, metadata trailers, the folder a record worked in, the folder to file a copy under, removing bridge lines, copying a record and its sidecar, finding a Codex rollout | `crates/cctabs/src/core/session.rs`, `session_copy.rs`, `transcript.rs`, `transcript_kind.rs`, `config_dirs.rs`, `worktree.rs` (`repoRootOf`) |
+| `transcript` | A record's last messages (the agent's words and one line per tool call, never tool results), for Claude and Codex; `clip`, `tool_line`, `parse_iso`, reading a file's tail | partly `crates/cctabs/src/core/transcript.rs` (`parseAssistantTurns` reads text only) |
 | `handover` | The summary one engine's session is given to carry on another engine's conversation, and the prompt it starts with | none |
-| `quota` | `Reading` / `Window` from Claude Code's statusline stdin JSON and from a Codex rollout's `token_count`; an account's current quota; the one-line pane status | Codex context only: `scanCodexLines` in `src/core/context-usage.ts` |
-| `backends` | Places to run a session: cctabs' builtin presets and its `[backends.<name>]` config sections (same line parser, same merge over a builtin), then `places`: the person's own Claude account, every `~/.claude-<name>` account with the preset that points at it, folders only a preset names, Codex, then model presets (local Ollama, Ollama Cloud, other endpoints), each with the env to launch it and whether it is ready (signed in; model installed, from Ollama's `/api/tags`) | `src/core/backends.ts` (`listBackendSpecs`, `mergeBackendSpec`) |
+| `quota` | `Reading` / `Window` from Claude Code's statusline stdin JSON and from a Codex rollout's `token_count`; an account's current quota; the one-line pane status | Codex context only: `scanCodexLines` in `crates/cctabs/src/core/context_usage.rs` |
+| `backends` | Places to run a session: cctabs' builtin presets and its `[backends.<name>]` config sections (same line parser, same merge over a builtin), then `places`: the person's own Claude account, every `~/.claude-<name>` account with the preset that points at it, folders only a preset names, Codex, then model presets (local Ollama, Ollama Cloud, other endpoints), each with the env to launch it and whether it is ready (signed in; model installed, from Ollama's `/api/tags`) | `crates/cctabs/src/core/backends.rs` (`listBackendSpecs`, `mergeBackendSpec`) |
 | `pane` | Signed out, login expired, the usage and weekly limit line and when it lifts, the limit menu's wait row, Claude Code is waiting out a limit, the two questions Claude Code asks about a conversation moved to another account, `strip_ansi` | none |
 
 Every function has tests with the captured pane text and record lines beside them.
 
-`crates/cctabs-core-node` is a napi-rs binding exposing a few of these under cctabs' names: `accountNameProblem`,
-`defaultAccountConfigDir`, `accountSignedIn`, `projectSlug`, `claudeConfigDirs`, `locateClaude`, `isMetadataOnly`,
-`recordCwd`, `copyTargetCwd`, `copyRecord`, `statuslineReading`, `codexReading`, `handoverText`, `takeoverPrompt`, `presets`, `places`.
-It uses napi's `dyn-symbols` feature, which also lets `cargo test` link the crate's own tests without Node.
-
-How to run:
-
-```sh
-cargo test                  # both crates
-npm run test:native         # builds crates/cctabs-core-node/cctabs-core.node, then runs src/core/rust-core.test.ts
-```
-
-`src/core/rust-core.test.ts` gives the binding and the TypeScript the same inputs and compares their answers. It is
-skipped when the `.node` file has not been built, so `npm test` still needs no Rust toolchain. Nothing in cctabs'
-shipped code loads the binding.
+cctabs itself (`crates/cctabs`) is now a Rust program and calls the crate directly; the napi binding that once loaded
+it into the TypeScript cctabs is gone with the TypeScript. How to run: `cargo test --workspace`.
 
 ## What Claude Code does, measured
 
@@ -97,33 +84,14 @@ a tool call. Resumed back on the account, it answered with the word again. Two t
 So for Claude Code, *Continue on Ollama* needs no handover: the same record, the place's env and model, `--resume`.
 A handover (`handover::handover_text`) is still what moves a conversation between Claude Code and Codex.
 
-## How cctabs could load it
+## How cctabs loads it
 
-**A. napi-rs, prebuilt binary per platform.** The usual layout is one npm package per platform
-(`@generativereality/cctabs-core-darwin-arm64`, `-darwin-x64`, `-linux-x64-gnu`, `-win32-x64-msvc`, `-win32-arm64-msvc`,
-…) holding one `.node` file each, listed as `optionalDependencies` of cctabs, plus a small loader that picks the one
-for `process.platform`/`process.arch`. npm installs only the package whose `os`/`cpu` fields match. Consequences:
-
-- Every release publishes N+1 packages, built in CI on a matrix (or cross-compiled). The current release workflow
-  publishes one.
-- An install with `--no-optional`, `--omit=optional`, or on a platform with no prebuilt package gets no binary, so
-  cctabs must keep a working TypeScript path, or fail clearly, wherever it calls the core.
-- Bun loads napi modules too (the comparison test runs under Bun), so `bun run` in development keeps working.
-- Calls are in-process and cheap, so it suits functions called often (the title index, slugs during discovery).
-
-**B. A helper binary.** A small Rust CLI (`cctabs-core <command> --json`) shipped the same way (per-platform optional
-packages, or downloaded on first use), called with `execFileSync`. Consequences:
-
-- One process start per call (milliseconds), fine for a move or a handover, poor for anything called per file.
-- No Node ABI concern at all, and the same binary can serve other callers (a shell script, the Tabby plugin).
-- The same per-platform packaging work as A, and the same need for a fallback when it is missing.
-
-A is the better fit for the functions in this slice; B is worth it only if something other than Node needs the core.
-
+cctabs is one Rust program (14 Dec 2026), so it depends on the crate by path. The napi-rs binding and the helper-binary
+options considered before are no longer needed.
 
 ## Using it from another Rust project
 
-Both crates are `publish = false` while the API still changes. Depend on a commit:
+`cctabs-core` is `publish = false` while the API still changes. Depend on a commit:
 `cctabs-core = { git = "https://github.com/generativereality/cctabs", rev = "<sha>" }`.
 
 ## A proposed order for moving cctabs onto it

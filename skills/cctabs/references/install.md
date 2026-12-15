@@ -18,6 +18,12 @@ If not found, ask the user: "cctabs isn't installed yet — want me to install i
 npm install -g @generativereality/cctabs
 ```
 
+cctabs is one native program and does not need Node to run; npm only delivers it. On a machine without npm (macOS, Linux), offer the install script instead, which puts `cctabs` in `~/.local/bin`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/generativereality/cctabs/main/install.sh | bash
+```
+
 Do not modify PATH or npm configuration beyond this.
 
 ### Check the installed version isn't stale
@@ -52,7 +58,7 @@ When you see that error, ask the user once:
 
 On approval, run `cctabs install-tabby-plugin --yes`. **Your current turn ends when Tabby quits**; this session comes back with the rest. `--no-restart` installs only, for a user who will restart Tabby themselves.
 
-`cctabs doctor` is also available for a deliberate environment check: it reports the detected terminal (and how it was detected), whether a login+interactive shell can find `node`, and — on Tabby — whether the cctabs plugin answers its localhost health endpoint. Useful if something feels off, but **not required as a preflight** since every command fails loudly on its own.
+`cctabs doctor` is also available for a deliberate environment check: it reports the detected terminal (and how it was detected), whether a login+interactive shell can find `cctabs`, and — on Tabby — whether the cctabs plugin answers its localhost health endpoint. Useful if something feels off, but **not required as a preflight** since every command fails loudly on its own.
 
 What the auto-install does step by step, the manual and GUI installs, and driving a remote Tabby over SSH: [references/install.md](install.md).
 

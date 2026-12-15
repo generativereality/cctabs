@@ -2,31 +2,25 @@
   "name": "@generativereality/cctabs",
   "version": "0.9.0",
   "description": "Claude Code and Codex CLI tab manager. Terminal tabs as the UI, no tmux.",
-  "type": "module",
   "bin": {
-    "cctabs": "dist/index.js",
-    "cctab": "dist/index.js"
+    "cctabs": "npm/cctabs.js",
+    "cctab": "npm/cctabs.js"
   },
   "files": [
     "dist",
+    "npm",
     ".claude-plugin",
     "skills"
   ],
   "scripts": {
-    "dev": "bun run ./src/index.ts",
-    "build": "tsdown",
-    "typecheck": "tsc --noEmit",
-    "test": "bun test src/",
-    "test:watch": "bun test --watch src/",
-    "lint": "eslint src/",
-    "check": "npm run typecheck && npm run test && npm run build",
-    "release": "bumpp && npm publish",
+    "build": "cargo build -p cctabs --release",
+    "test": "cargo test --workspace",
+    "check": "cargo test --workspace && cargo build -p cctabs --release",
+    "postinstall": "node npm/postinstall.js",
     "sync-plugin": "bash scripts/sync-plugin.sh",
-    "build:native": "node scripts/build-native.mjs",
-    "test:native": "node scripts/build-native.mjs && bun test src/core/rust-core.test.ts",
     "build:tabby-plugin": "cd tabby-plugin && npm install && npm run build",
     "publish:tabby-plugin": "cd tabby-plugin && npm publish --access public",
-    "prepack": "bash scripts/sync-plugin.sh --check && npm run build"
+    "prepack": "bash scripts/sync-plugin.sh --check"
   },
   "keywords": [
     "claude-code",
@@ -51,24 +45,10 @@
   },
   "homepage": "https://cctabs.com",
   "engines": {
-    "node": ">=20.19.4"
+    "node": ">=18"
   },
   "publishConfig": {
     "registry": "https://registry.npmjs.org",
     "access": "public"
-  },
-  "dependencies": {
-    "@clack/prompts": "^0.9.1",
-    "consola": "^3.4.0",
-    "gunshi": "^0.23.0",
-    "update-notifier": "^7.3.1"
-  },
-  "devDependencies": {
-    "@types/bun": "^1.3.14",
-    "@types/node": "^22.0.0",
-    "@types/update-notifier": "^6.0.8",
-    "bumpp": "^9.11.1",
-    "tsdown": "^0.12.0",
-    "typescript": "^5.8.0"
   }
 }

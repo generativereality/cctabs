@@ -1,24 +1,48 @@
 #!/usr/bin/env bash
-# Install cctabs — Claude Code tab manager
+# Install cctabs — Claude Code tab manager. One program, no Node needed.
+#   curl -fsSL https://raw.githubusercontent.com/generativereality/cctabs/main/install.sh | bash
+# Puts `cctabs` in ~/.local/bin (or $CCTABS_INSTALL_DIR). Set CCTABS_VERSION=0.10.0 for a given release.
 set -euo pipefail
 
-echo "Installing cctabs..."
+REPO="generativereality/cctabs"
+DIR="${CCTABS_INSTALL_DIR:-$HOME/.local/bin}"
 
-if command -v npm &>/dev/null; then
-    npm install -g @generativereality/cctabs
-elif command -v bun &>/dev/null; then
-    bun install -g @generativereality/cctabs
+case "$(uname -s)" in
+  Darwin) os=darwin ;;
+  Linux) os=linux ;;
+  *) echo "Error: this script is for macOS and Linux. On Windows: npm install -g @generativereality/cctabs" >&2; exit 1 ;;
+esac
+case "$(uname -m)" in
+  arm64|aarch64) arch=arm64 ;;
+  x86_64|amd64) arch=x64 ;;
+  *) echo "Error: no cctabs build for $(uname -m)" >&2; exit 1 ;;
+esac
+
+if [ -n "${CCTABS_VERSION:-}" ]; then
+  url="https://github.com/$REPO/releases/download/v${CCTABS_VERSION#v}/cctabs-$os-$arch.tar.gz"
 else
-    echo "Error: npm or bun required" >&2
-    exit 1
+  url="https://github.com/$REPO/releases/latest/download/cctabs-$os-$arch.tar.gz"
 fi
 
+echo "Installing cctabs ($os-$arch) into $DIR..."
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+curl -fsSL "$url" -o "$tmp/cctabs.tar.gz"
+tar -xzf "$tmp/cctabs.tar.gz" -C "$tmp"
+mkdir -p "$DIR"
+install -m 755 "$tmp/cctabs" "$DIR/cctabs"
+ln -sf "$DIR/cctabs" "$DIR/cctab"
+
 echo ""
-echo "✓ cctabs installed"
+echo "✓ cctabs $("$DIR/cctabs" --version) installed"
+case ":$PATH:" in
+  *":$DIR:"*) ;;
+  *) echo "  Add $DIR to your PATH to run it as \`cctabs\`." ;;
+esac
 echo ""
 echo "Prerequisites:"
-echo "  • Tabby (https://tabby.sh) — brew install --cask tabby"
-echo "  • The cctabs companion plugin, installed from inside a Tabby tab:"
+echo "  • A terminal cctabs drives: Tabby (https://tabby.sh), Orca or Herdr"
+echo "  • In Tabby, the cctabs companion plugin, installed from inside a Tabby tab:"
 echo "    cctabs install-tabby-plugin"
 echo ""
 echo "Quick start:"
