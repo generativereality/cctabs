@@ -3,7 +3,7 @@
 All notable changes to **cctabs** are listed here. The user-facing version of this
 page lives at [cctabs.com/changelog](https://cctabs.com/changelog).
 
-## Unreleased
+## 0.10.1 — 2026-12-16
 
 - **Windows: cctabs starts on a PC without the Visual C++ runtime.** 0.10.0's `cctabs.exe` needed `VCRUNTIME140.dll`, which a fresh Windows 10 or 11 does not have, and stopped before printing anything (exit code -1073741515). The runtime is built into `cctabs.exe` now, and every Windows build is checked for it before release.
 

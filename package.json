@@ -1,6 +1,6 @@
 {
   "name": "@generativereality/cctabs",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "description": "Claude Code and Codex CLI tab manager. Terminal tabs as the UI, no tmux.",
   "bin": {
     "cctabs": "npm/cctabs.js",
