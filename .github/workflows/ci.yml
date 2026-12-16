@@ -22,3 +22,13 @@ jobs:
         run: cargo test --workspace
       - name: Build
         run: cargo build -p cctabs --release
+      - name: Windows build needs no Visual C++ runtime
+        if: runner.os == 'Windows'
+        shell: bash
+        run: bash scripts/ci/check-windows-dlls.sh target/release/cctabs.exe
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
+        with:
+          name: cctabs-windows-x64
+          path: target/release/cctabs.exe
+          retention-days: 7

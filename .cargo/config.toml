@@ -1,0 +1,5 @@
+# Windows builds carry the C runtime inside cctabs.exe. Linked dynamically (Rust's default for *-windows-msvc)
+# they need VCRUNTIME140.dll, which GitHub's Windows runners have and a clean Windows PC does not: 0.10.0's
+# cctabs.exe exited with 0xC0000135 (DLL not found) on a fresh Windows 11 before printing anything.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

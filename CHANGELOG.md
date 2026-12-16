@@ -3,6 +3,10 @@
 All notable changes to **cctabs** are listed here. The user-facing version of this
 page lives at [cctabs.com/changelog](https://cctabs.com/changelog).
 
+## Unreleased
+
+- **Windows: cctabs starts on a PC without the Visual C++ runtime.** 0.10.0's `cctabs.exe` needed `VCRUNTIME140.dll`, which a fresh Windows 10 or 11 does not have, and stopped before printing anything (exit code -1073741515). The runtime is built into `cctabs.exe` now, and every Windows build is checked for it before release.
+
 ## 0.10.0 — 2026-12-15
 
 - **cctabs is one native program now, written in Rust. It no longer needs Node.** All 29 commands do what they did in 0.9.0 and print the same words: on a 59-tab fleet `sessions --json` came out byte-identical to 0.9.0's, and `sessions`, `list`, `transcript` and every command's `--help` read the same. Before the release it restarted a whole fleet (`restart --all`): 19 of 19 tabs came back with their sessions, each in its own tab.
