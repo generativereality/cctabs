@@ -71,6 +71,7 @@ jobs:
           mkdir -p "dist/${{ matrix.dir }}"
           cp "target/${{ matrix.target }}/release/${{ matrix.exe }}" "dist/${{ matrix.dir }}/"
           "dist/${{ matrix.dir }}/${{ matrix.exe }}" --version || [ "${{ matrix.cross }}" = "true" ]
+          case "${{ matrix.exe }}" in *.exe) bash scripts/ci/check-windows-dlls.sh "dist/${{ matrix.dir }}/${{ matrix.exe }}" ;; esac
       - uses: actions/upload-artifact@v4
         with:
           name: cctabs-${{ matrix.dir }}
