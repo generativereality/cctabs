@@ -13,7 +13,10 @@ Install or update:
 # Claude Code plugin (recommended)
 /plugin install cctabs@generativereality
 
-# Or as a standalone CLI
+# Or the CLI on its own (macOS, Linux)
+curl -fsSL https://raw.githubusercontent.com/generativereality/cctabs/main/install.sh | bash
+
+# Or through npm, if you use it
 npm i -g @generativereality/cctabs
 ```
 

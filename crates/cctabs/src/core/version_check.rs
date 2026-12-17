@@ -63,12 +63,33 @@ pub fn cache_path() -> PathBuf {
 /// update-notifier cached the `latest` it last fetched and, on the next run, overwrote `current` with whatever is
 /// installed now. Upgrade past the cached value and the pair goes backwards — which, compared with `!==`, printed
 /// `OUTDATED 0.5.2 < 0.5.0`. Only a strictly newer release is news.
-pub fn outdated_banner(update: Option<&UpdateInfo>, pkg_name: &str) -> Option<String> {
+/// `how` is the way to update, from [`how_to_update`].
+pub fn outdated_banner(update: Option<&UpdateInfo>, how: &str) -> Option<String> {
     let u = update?;
     if !is_newer(&u.latest, &u.current) {
         return None;
     }
-    Some(format!("[cctabs] OUTDATED {} < {} — run: npm install -g {pkg_name}@latest\n", u.current, u.latest))
+    Some(format!("[cctabs] OUTDATED {} < {} — {how}\n", u.current, u.latest))
+}
+
+/// How to update this copy of cctabs, by where it was installed from. Pure. npm is only one of the ways in: a copy
+/// inside a `node_modules` folder came from npm and updates with npm; any other copy came from the install script
+/// (macOS, Linux) or a download from Releases (Windows), and is updated the same way, never by pointing at npm.
+pub fn how_to_update(exe: Option<&std::path::Path>, windows: bool, pkg_name: &str) -> String {
+    let from_npm = exe.is_some_and(|p| p.components().any(|c| c.as_os_str() == "node_modules"));
+    if from_npm {
+        format!("run: npm install -g {pkg_name}@latest")
+    } else if windows {
+        "get the new cctabs.exe from the zip at https://github.com/generativereality/cctabs/releases/latest".to_string()
+    } else {
+        "run: curl -fsSL https://raw.githubusercontent.com/generativereality/cctabs/main/install.sh | bash".to_string()
+    }
+}
+
+/// [`how_to_update`] for the running program. Symlinks resolved: npm's global `bin/cctabs` links into `node_modules`.
+fn how_to_update_this_copy() -> String {
+    let exe = std::env::current_exe().ok().map(|p| std::fs::canonicalize(&p).unwrap_or(p));
+    how_to_update(exe.as_deref(), cfg!(windows), PACKAGE_NAME)
 }
 
 struct Version {
@@ -138,14 +159,14 @@ fn write_cache(c: &UpdateCache) {
 }
 
 /// What to do this run, given the cache. Pure: (banner to print, cache to write, whether to start a check).
-pub fn plan(cache: Option<UpdateCache>, now: u64, current: &str) -> (Option<String>, Option<UpdateCache>, bool) {
+pub fn plan(cache: Option<UpdateCache>, now: u64, current: &str, how: &str) -> (Option<String>, Option<UpdateCache>, bool) {
     let Some(mut c) = cache else {
         // First run: start the clock, as update-notifier did.
         return (None, Some(UpdateCache { last_update_check: now, latest: None }), false);
     };
     let update = c.latest.take().map(|latest| UpdateInfo { current: current.to_string(), latest });
     let mut changed = update.is_some();
-    let banner = outdated_banner(update.as_ref(), PACKAGE_NAME);
+    let banner = outdated_banner(update.as_ref(), how);
     let due = now.saturating_sub(c.last_update_check) >= CHECK_INTERVAL_MS;
     if due {
         // Stamped here, not only in the child, so commands run in the next few seconds don't each start one.
@@ -160,7 +181,7 @@ pub fn notify_if_outdated() {
     if disabled() {
         return;
     }
-    let (banner, write, check) = plan(read_cache(), now_ms(), VERSION);
+    let (banner, write, check) = plan(read_cache(), now_ms(), VERSION, &how_to_update_this_copy());
     if let Some(c) = write {
         write_cache(&c);
     }
@@ -256,10 +277,25 @@ mod tests {
     #[test]
     fn banner_warns_when_a_newer_release_exists() {
         assert!(outdated_banner(Some(&info("0.5.9", "0.5.10")), "p").unwrap().contains("OUTDATED 0.5.9 < 0.5.10"));
+        let npm = std::path::Path::new("/opt/homebrew/lib/node_modules/@generativereality/cctabs/npm/cctabs");
         assert_eq!(
-            outdated_banner(Some(&info("0.5.9", "0.5.10")), PACKAGE_NAME).unwrap(),
+            outdated_banner(Some(&info("0.5.9", "0.5.10")), &how_to_update(Some(npm), false, PACKAGE_NAME)).unwrap(),
             "[cctabs] OUTDATED 0.5.9 < 0.5.10 — run: npm install -g @generativereality/cctabs@latest\n"
         );
+    }
+    #[test]
+    fn how_to_update_follows_the_way_cctabs_was_installed() {
+        let npm_win = std::path::Path::new(r"C:\Users\a\AppData\Roaming\npm\node_modules\@generativereality\cctabs\bin\cctabs.exe");
+        let script = std::path::Path::new("/home/a/.local/bin/cctabs");
+        let download = std::path::Path::new(r"C:\Tools\cctabs.exe");
+        if cfg!(windows) {
+            assert!(how_to_update(Some(npm_win), true, PACKAGE_NAME).starts_with("run: npm install -g"));
+        }
+        let s = how_to_update(Some(script), false, PACKAGE_NAME);
+        assert!(s.contains("install.sh") && !s.contains("npm"), "{s}");
+        let d = how_to_update(Some(download), true, PACKAGE_NAME);
+        assert!(d.contains("/releases/latest") && !d.contains("npm"), "{d}");
+        assert!(how_to_update(None, false, PACKAGE_NAME).contains("install.sh"));
     }
     #[test]
     fn banner_stays_quiet_when_the_cached_latest_is_older_than_what_is_installed() {
@@ -273,22 +309,22 @@ mod tests {
 
     #[test]
     fn plan_first_run_starts_the_clock_without_checking() {
-        let (b, w, check) = plan(None, 1000, "0.9.0");
+        let (b, w, check) = plan(None, 1000, "0.9.0", "h");
         assert_eq!((b, check), (None, false));
         assert_eq!(w, Some(UpdateCache { last_update_check: 1000, latest: None }));
     }
     #[test]
     fn plan_checks_once_a_day_at_most() {
         let fresh = UpdateCache { last_update_check: 1000, latest: None };
-        assert_eq!(plan(Some(fresh.clone()), 1000 + CHECK_INTERVAL_MS - 1, "0.9.0"), (None, None, false));
-        let (_, w, check) = plan(Some(fresh), 1000 + CHECK_INTERVAL_MS, "0.9.0");
+        assert_eq!(plan(Some(fresh.clone()), 1000 + CHECK_INTERVAL_MS - 1, "0.9.0", "h"), (None, None, false));
+        let (_, w, check) = plan(Some(fresh), 1000 + CHECK_INTERVAL_MS, "0.9.0", "h");
         assert!(check);
         assert_eq!(w.unwrap().last_update_check, 1000 + CHECK_INTERVAL_MS);
     }
     #[test]
     fn plan_reports_a_found_update_once_then_clears_it() {
         let c = UpdateCache { last_update_check: 1000, latest: Some("0.10.0".into()) };
-        let (b, w, check) = plan(Some(c), 2000, "0.9.0");
+        let (b, w, check) = plan(Some(c), 2000, "0.9.0", "h");
         assert!(b.unwrap().contains("OUTDATED 0.9.0 < 0.10.0"));
         assert!(!check);
         assert_eq!(w, Some(UpdateCache { last_update_check: 1000, latest: None }));
@@ -296,7 +332,7 @@ mod tests {
     #[test]
     fn plan_is_quiet_after_upgrading_past_the_cached_latest() {
         let c = UpdateCache { last_update_check: 1000, latest: Some("0.9.0".into()) };
-        assert_eq!(plan(Some(c), 2000, "0.9.1").0, None);
+        assert_eq!(plan(Some(c), 2000, "0.9.1", "h").0, None);
     }
     /// Reaches the real registry over TLS: `cargo test -p cctabs fetch_latest -- --ignored`.
     #[test]

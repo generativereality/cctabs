@@ -16,6 +16,8 @@ No video above? [Watch the 47-second demo on cctabs.com](https://cctabs.com).
 - **Restore after a restart.** Every tab comes back, named, in order, resumed.
 - And: tab colours by account or by rule, reorder tabs by recent activity, suspend idle tabs so they stop taking memory.
 
+cctabs is one small native program, written in Rust: nothing else to install, and it answers in about 20 ms.
+
 CLI command: `cctabs` (also installed as `cctab`) · Website: [cctabs.com](https://cctabs.com)
 
 ```bash
@@ -62,14 +64,13 @@ Run these slash commands inside a [Claude Code](https://claude.ai/code) session:
 
 > **Note:** These are Claude Code slash commands, not shell commands. Type them at the `❯` prompt inside a Claude Code session.
 
-**The CLI alone** (no Claude Code skill). cctabs is one small program; it needs no Node:
+**The CLI alone** (no Claude Code skill). On macOS and Linux:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/generativereality/cctabs/main/install.sh | bash   # macOS, Linux
-npm install -g @generativereality/cctabs                                                       # or via npm, also Windows
+curl -fsSL https://raw.githubusercontent.com/generativereality/cctabs/main/install.sh | bash
 ```
 
-Or download the build for your machine from [Releases](https://github.com/generativereality/cctabs/releases) and put `cctabs` on your PATH.
+On Windows, download `cctabs-win32-x64.zip` (or `-arm64`) from [Releases](https://github.com/generativereality/cctabs/releases) and put the `cctabs.exe` inside it on your PATH. If you already use npm, `npm install -g @generativereality/cctabs` installs the same program on any of the three.
 
 **Skill only** (if you already have the CLI installed):
 

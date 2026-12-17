@@ -48,20 +48,21 @@ cctabs prepare-reboot             # before restarting the computer
 /plugin install cctabs@generativereality
 ```
 
-The plugin works in Claude Code, in a terminal cctabs supports: today that is Tabby, and other
+The plugin works in Claude Code, in a terminal cctabs supports: Tabby, Orca or Herdr, and other
 terminals can be added as backends. It does nothing in chat on claude.ai or in Cowork.
 
-The skill installs the `cctabs` CLI from npm (`@generativereality/cctabs`) when you first use it,
-and asks before it does. Then, from inside a Tabby tab, `cctabs install-tabby-plugin` downloads the
-small Tabby plugin cctabs talks to from npm and restarts Tabby, after asking too.
+The skill installs the `cctabs` CLI when you first use it, and asks before it does. cctabs is one
+native program, written in Rust: on macOS and Linux it comes from an install script, on Windows from
+the release downloads or npm. Then, in Tabby, `cctabs install-tabby-plugin` downloads the small
+Tabby plugin cctabs talks to and restarts Tabby, after asking too. Orca and Herdr need nothing more.
 
 Using auto mode? Add `"Bash(cctabs:*)"` to `permissions.allow` in your Claude Code settings,
 so the tabs Claude opens are not held for auto mode's safety check.
 
 ## You need
 
-- A terminal cctabs supports: today [Tabby](https://tabby.sh), on macOS or Windows 11
-- Node.js 20.19.4 or later
+- A terminal cctabs supports: [Tabby](https://tabby.sh), [Orca](https://onorca.dev) or
+  [Herdr](https://herdr.dev), on macOS or Windows 11 (Linux builds ship too, untested)
 - Claude Code, and Codex CLI if you use it
 
 ## Privacy
@@ -70,8 +71,8 @@ cctabs runs on your computer and has no server. The CLI talks to its Tabby plugi
 reads the transcripts of your own Claude Code and Codex sessions on this computer, only when you
 or Claude ask what one of your tabs said. What
 it shows Claude goes to the AI provider you use, under its terms, like anything else in your
-conversation. Over the internet it only talks to npm's registry: to install the CLI and the Tabby
-plugin when you say yes, and to tell you when a newer version is out.
+conversation. Over the internet it only asks npm's registry, once a day, whether a newer version is
+out, and downloads the CLI (from GitHub or npm) and the Tabby plugin (from npm) when you say yes.
 
 ## More
 

@@ -1,12 +1,15 @@
 ---
 title: Getting Started — cctabs
-description: Install cctabs as a Claude Code plugin or via npm, then open your first multi-session terminal workflow in under a minute.
+description: Install cctabs as a Claude Code plugin or as a single program on its own, then open your first multi-session terminal workflow in under a minute.
 ---
 
 # Getting Started
 
 ## Prerequisites
 
+- **A terminal cctabs supports.** [Orca](https://onorca.dev) and
+  [Herdr](https://herdr.dev) need nothing extra: cctabs drives them through their
+  own CLIs. The rest of this page uses Tabby, which needs a companion plugin.
 - **[Tabby](https://tabby.sh)** with the
   [`tabby-cctabs`](https://www.npmjs.com/package/tabby-cctabs) plugin installed.
   It stays responsive with many open tabs and is fast on tab creation and
@@ -49,9 +52,23 @@ The plugin installs both the `cctabs` CLI and the Claude Code skill in one step.
 
 > **Note:** These are Claude Code slash commands, not shell commands. Type them at the `❯` prompt inside a Claude Code session.
 
-### Via npm (CLI only)
+### The CLI on its own
 
-This installs the `cctabs` CLI but does **not** include the Claude Code skill:
+cctabs is one native program, written in Rust, with nothing else to install. This
+gives you the `cctabs` command but **not** the Claude Code skill (see
+[below](#add-the-claude-code-skill)).
+
+On macOS and Linux:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/generativereality/cctabs/main/install.sh | bash
+```
+
+It puts `cctabs` in `~/.local/bin`. On Windows, download `cctabs-win32-x64.zip`
+(or `-arm64`) from [Releases](https://github.com/generativereality/cctabs/releases)
+and put the `cctabs.exe` inside it on your PATH.
+
+If you already use npm, this installs the same program on any of the three:
 
 ```bash
 npm install -g @generativereality/cctabs
@@ -91,7 +108,7 @@ The tab title and Claude session name are in sync from the start.
 
 If you installed via the plugin method above, the skill is already included — no extra steps needed.
 
-If you installed via npm and want to add the skill separately:
+If you installed the CLI on its own and want to add the skill separately:
 
 ```bash
 mkdir -p .claude/skills
