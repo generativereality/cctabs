@@ -47,8 +47,9 @@ open, read, and coordinate those tabs without you driving it.
 
 ## Terminal support
 
-Tabby is the backend cctabs supports. It's a small
-[`TerminalAdapter`](https://github.com/generativereality/cctabs/blob/main/src/core/adapter.ts)
+cctabs supports Tabby (through a small companion plugin), Orca and Herdr (through
+the CLIs they ship). Each is a small
+[`TerminalAdapter`](https://github.com/generativereality/cctabs/blob/main/crates/cctabs/src/core/adapter.rs)
 implementation, so adding another terminal is a contained piece of work rather
 than a rewrite — if you want one supported, point Claude Code at
 [the repo](https://github.com/generativereality/cctabs) and ask it to write the
@@ -64,9 +65,17 @@ cctabs is tested on macOS and Windows 11. Tabby on Linux
 hasn't been tried yet, though its plugin format is portable so it may well work
 as-is.
 
+## What it's made of
+
+cctabs is written in Rust: one native program of a few megabytes for macOS,
+Linux and Windows, with no runtime to install, and a command answers in about
+20 ms. It was TypeScript on Node until 0.10; npm still delivers it for people
+who like installing that way, but it doesn't need Node to run.
+
 ## Installing it
 
 The CLI, the Claude Code skill, and the terminal support all arrive together when
-you install it as a Claude Code plugin, which takes three slash commands. See
+you install it as a Claude Code plugin, which takes three slash commands. The CLI
+can also be installed on its own, with an install script or from Releases. See
 [Getting Started](/guide/getting-started), then
 [Session Workflows](/guide/workflows) for what to do with it once it's running.

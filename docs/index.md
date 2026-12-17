@@ -1,12 +1,12 @@
 ---
 layout: home
 title: cctabs — Make Claude Code aware of the other tabs in your terminal
-description: "cctabs makes Claude Code aware of the other tabs in your terminal, so it can message them and hand out work. Nothing more, nothing less: your terminal and your tabs stay as they are. Tabby is supported today. For people who keep many Claude Code or Codex CLI sessions open; every tab can run its own account or backend, and the whole fleet comes back after a restart."
+description: "cctabs makes Claude Code aware of the other tabs in your terminal, so it can message them and hand out work. Nothing more, nothing less: your terminal and your tabs stay as they are. Works in Tabby, Orca and Herdr. For people who keep many Claude Code or Codex CLI sessions open; every tab can run its own account or backend, and the whole fleet comes back after a restart."
 
 hero:
   name: cctabs
   text: Make Claude Code aware of the other tabs in your terminal
-  tagline: "So it can message them and hand out work. Nothing more, nothing less: your terminal and your tabs stay as they are, with no tmux and no dashboard. Tabby is supported today."
+  tagline: "So it can message them and hand out work. Nothing more, nothing less: your terminal and your tabs stay as they are, with no tmux and no dashboard. Works in Tabby, Orca and Herdr."
   actions:
     - theme: brand
       text: Get Started
@@ -52,7 +52,7 @@ features:
 
 I usually have more than 50 Claude Code sessions open. I started cctabs for myself in March, and it has been how I work ever since: thousands of pull requests at work, most in private repos, have come out of sessions in its tabs. My team runs parallel sessions the same way, and it has taken our PR throughput up about four to five times. After people saw it in demos at work and at meetups, I kept adding what my team and others needed, so it is now something you can install too.
 
-It grew release by release: Wave Terminal in April (0.1), Tabby and a backend per tab in May (0.3–0.4), moving a session to another Claude account in August (0.5), Windows 11 in September (0.5.4), and in October restore across a reboot, Codex tabs and a token that locks the plugin's API (0.5.12–0.7.0). The whole history is in the [changelog](/changelog).
+It grew release by release: Wave Terminal in April (0.1), Tabby and a backend per tab in May (0.3–0.4), moving a session to another Claude account in August (0.5), Windows 11 in September (0.5.4), in October restore across a reboot, Codex tabs and a token that locks the plugin's API (0.5.12–0.7.0), Orca and Herdr in December (0.9), and then cctabs itself rewritten in Rust as one native program (0.10). The whole history is in the [changelog](/changelog).
 
 — Fred Motin ([@motin](https://github.com/motin))
 
@@ -70,6 +70,8 @@ It grew release by release: Wave Terminal in April (0.1), Tabby and a backend pe
 
 **Claude Code and Codex CLI.** cctabs runs both, and one fleet can mix them.
 
+**One small program.** cctabs is written in Rust and ships as a single native program of a few megabytes, for macOS, Linux and Windows. There is nothing else to install, and a command answers in about 20 ms, so Claude can check on twenty tabs without waiting on any of them.
+
 See [all commands](/reference/commands), or [how it compares](/guide/what-is-cctabs) to claude-squad, ccmanager and agent-deck.
 
 ## Get started in 60 seconds
@@ -78,7 +80,7 @@ The simplest path: open [Claude Code](https://claude.ai/code) in any terminal an
 
 > Visit https://cctabs.com/guide/getting-started and walk me through setting up cctabs on this machine.
 
-Claude will install Tabby, the `tabby-cctabs` companion plugin, and the cctabs Claude Code plugin — then verify with `cctabs sessions`.
+Claude will install the cctabs Claude Code plugin and the `cctabs` program, set up your terminal (for Tabby, its `tabby-cctabs` companion plugin), then verify with `cctabs sessions`.
 
 Or follow the manual steps in the [Getting Started guide](/guide/getting-started).
 
@@ -87,12 +89,14 @@ Or follow the manual steps in the [Getting Started guide](/guide/getting-started
 | Terminal | Platforms | Companion install |
 |---|---|---|
 | **[Tabby](https://tabby.sh)** | macOS · Linux · Windows | Tabby → Settings → Plugins → search **cctabs** → install → restart |
+| **[Orca](https://onorca.dev)** | macOS · Windows | None: cctabs drives Orca through its own `orca` CLI |
+| **[Herdr](https://herdr.dev)** | macOS (Windows: the basics, tested in CI) | None: cctabs drives Herdr through its own `herdr` CLI |
 
-> **Platform status:** cctabs is tested on **macOS** and **Windows 11**. Tabby on Linux hasn't been tried yet, but its plugin format is portable, so it might Just Work.
+> **Platform status:** cctabs is tested on **macOS** and **Windows 11**. Linux builds ship with every release, but Tabby and Herdr on Linux haven't been tried yet, so they might Just Work.
 >
 > **Wave Terminal was supported through 0.4.x and was withdrawn in 0.5.0** — tabs would open but the Claude session inside them often never started. Running cctabs under Wave now exits with a pointer to Tabby. Your sessions are unaffected: they live in `~/.claude/projects`, so `cctabs restore` reopens them by name once Tabby is set up.
 >
-> **Hitting issues on Linux or another terminal?** Point Claude Code at [the cctabs repo](https://github.com/generativereality/cctabs), share the error, and ask it to investigate and open a PR. Adding a new terminal backend means implementing the small [`TerminalAdapter`](https://github.com/generativereality/cctabs/blob/main/src/core/adapter.ts) interface — [`src/core/tabby.ts`](https://github.com/generativereality/cctabs/blob/main/src/core/tabby.ts) is the worked example.
+> **Hitting issues on Linux or another terminal?** Point Claude Code at [the cctabs repo](https://github.com/generativereality/cctabs), share the error, and ask it to investigate and open a PR. Adding a new terminal backend means implementing the small [`TerminalAdapter`](https://github.com/generativereality/cctabs/blob/main/crates/cctabs/src/core/adapter.rs) trait — [`orca.rs`](https://github.com/generativereality/cctabs/blob/main/crates/cctabs/src/core/orca.rs) and [`herdr.rs`](https://github.com/generativereality/cctabs/blob/main/crates/cctabs/src/core/herdr.rs) are worked examples.
 
 Then, inside Claude Code:
 
@@ -102,4 +106,4 @@ Then, inside Claude Code:
 ❯ /reload-plugins
 ```
 
-The plugin ships the `cctabs` CLI **and** a Claude Code skill — so Claude can drive your tabs without you switching to a separate tool.
+The plugin ships a Claude Code skill and installs the `cctabs` CLI the first time it's needed, after asking, so Claude can drive your tabs without you switching to a separate tool. To install the CLI yourself, see [Getting Started](/guide/getting-started#the-cli-on-its-own).

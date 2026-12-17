@@ -10,7 +10,7 @@ DIR="${CCTABS_INSTALL_DIR:-$HOME/.local/bin}"
 case "$(uname -s)" in
   Darwin) os=darwin ;;
   Linux) os=linux ;;
-  *) echo "Error: this script is for macOS and Linux. On Windows: npm install -g @generativereality/cctabs" >&2; exit 1 ;;
+  *) echo "Error: this script is for macOS and Linux. On Windows, get cctabs.exe from the zip at https://github.com/$REPO/releases/latest" >&2; exit 1 ;;
 esac
 case "$(uname -m)" in
   arm64|aarch64) arch=arm64 ;;

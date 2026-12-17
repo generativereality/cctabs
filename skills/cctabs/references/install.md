@@ -7,32 +7,33 @@
 ## Getting cctabs running
 
 ```bash
-which cctabs || ls "$(npm prefix -g)/bin/cctabs" 2>/dev/null
+which cctabs || ls ~/.local/bin/cctabs 2>/dev/null
 ```
 
-If found, use whichever path works. If `cctabs` is on PATH, use it directly. Otherwise use the full path from `npm prefix -g`.
+If `cctabs` is on PATH, use it directly; if only `~/.local/bin/cctabs` exists, use that full path.
 
-If not found, ask the user: "cctabs isn't installed yet — want me to install it globally with npm?" If they agree, run:
+cctabs is one native program, written in Rust: nothing else needs to be installed for it, Node included. If it isn't installed, ask the user: "cctabs isn't installed yet — want me to install it?" If they agree:
 
-```bash
-npm install -g @generativereality/cctabs
-```
+- **macOS, Linux:** the install script, which puts `cctabs` (and `cctab`) in `~/.local/bin`:
 
-cctabs is one native program and does not need Node to run; npm only delivers it. On a machine without npm (macOS, Linux), offer the install script instead, which puts `cctabs` in `~/.local/bin`:
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/generativereality/cctabs/main/install.sh | bash
+  ```
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/generativereality/cctabs/main/install.sh | bash
-```
+- **Windows:** `npm install -g @generativereality/cctabs` if the user has npm. Otherwise the zip from the latest release, `cctabs-win32-x64.zip` or `cctabs-win32-arm64.zip` (by `$env:PROCESSOR_ARCHITECTURE`), from https://github.com/generativereality/cctabs/releases/latest, holds the one `cctabs.exe`: unpack it into a folder of the user's choosing and tell them to add that folder to PATH.
+- **Any platform, if the user prefers npm:** `npm install -g @generativereality/cctabs` installs the same program.
 
-Do not modify PATH or npm configuration beyond this.
+Do not modify PATH or npm configuration yourself.
 
 ### Check the installed version isn't stale
 
 On your first cctabs invocation in a session, look at the version banner cctabs prints (`(@generativereality/cctabs vX.Y.Z)`) and at any `[cctabs] OUTDATED ...` warning line (on stderr, so `--json` output stays clean). If you see the warning — or if the banner version is older than the version in this skill's `plugin.json` — tell the user:
 
-> *"Your installed cctabs is `vX.Y.Z`; the current release is `vA.B.C`. Want me to upgrade with `npm install -g @generativereality/cctabs@latest` before continuing?"*
+> *"Your installed cctabs is `vX.Y.Z`; the current release is `vA.B.C`. Want me to upgrade it before continuing?"*
 
-Don't silently work around an outdated CLI: detection heuristics, command flags, and bug fixes diverge between versions, so misbehavior on the user's machine is often "binary on PATH lags behind the plugin docs you're reading." The Claude Code marketplace plugin update path only refreshes this skill — the npm-installed CLI binary is a separate channel and must be upgraded explicitly.
+Upgrade the way the warning line says: it names the way this copy was installed (the install script, a release download, or npm). Without a warning, use the way it was installed: a `cctabs` inside a `node_modules` folder came from npm.
+
+Don't silently work around an outdated CLI: detection heuristics, command flags, and bug fixes diverge between versions, so misbehavior on the user's machine is often "binary on PATH lags behind the plugin docs you're reading." The Claude Code marketplace plugin update path only refreshes this skill — the CLI is a separate install and must be upgraded explicitly.
 
 ⚠️ **This text can itself be the stale half**: the cached skill can lag the CLI on PATH by several releases. If `cctabs <cmd> --help` disagrees with this file, trust the binary; `cctabs doctor` says when this skill is older than the CLI.
 
@@ -64,7 +65,7 @@ What the auto-install does step by step, the manual and GUI installs, and drivin
 
 ## When this skill text is the stale half
 
-The skill (the plugin marketplace) and the CLI (npm) update separately, so this text can lag the CLI by several releases. `cctabs doctor` says so: its `cctabs skill` line warns when the installed skill is older than the CLI, and says how to update it. Until the user updates, treat anything *absent* from this file as possibly just missing here, and prefer `cctabs <cmd> --help` where the two disagree.
+The skill (the plugin marketplace) and the CLI (its own install) update separately, so this text can lag the CLI by several releases. `cctabs doctor` says so: its `cctabs skill` line warns when the installed skill is older than the CLI, and says how to update it. Until the user updates, treat anything *absent* from this file as possibly just missing here, and prefer `cctabs <cmd> --help` where the two disagree.
 
 ### Auto-install + auto-restart (recommended)
 
@@ -86,7 +87,9 @@ If it fails, it says why and leaves Tabby alone. `--legacy-peer-deps` is what it
 
 ### Alternative: install via Tabby's GUI
 
-If the user prefers, point them at Tabby → **Settings → Plugins**, search "cctabs", click install, then quit + reopen Tabby. Same end state.
+This is the one place cctabs uses npm itself: the Tabby plugin is a JavaScript package that runs inside Tabby. Without npm on the machine, use the GUI install below.
+
+If the user prefers, or has no npm, point them at Tabby → **Settings → Plugins**, search "cctabs", click install, then quit + reopen Tabby. Same end state.
 
 Do not assume an unfamiliar terminal means cctabs is unusable — check `cctabs doctor` first, and note that over SSH the detection falls back to probing the Tabby plugin.
 
