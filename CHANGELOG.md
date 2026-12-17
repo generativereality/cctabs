@@ -3,6 +3,11 @@
 All notable changes to **cctabs** are listed here. The user-facing version of this
 page lives at [cctabs.com/changelog](https://cctabs.com/changelog).
 
+## 0.10.2 — 2026-12-17
+
+- **The update notice says how to update the way you installed.** When a newer cctabs is out, the `OUTDATED` warning now gives the command for this copy: `npm install -g @generativereality/cctabs` for an npm install, the install script for a copy in `~/.local/bin`, and the release zip on Windows. It used to tell everyone to use npm.
+- **cctabs.com, the README and the skill describe cctabs as it is now:** one small native program that works in Tabby, Orca and Herdr, installed with the install script, the Windows zip, or npm if you already use it. Node is no longer listed as a requirement anywhere.
+
 ## 0.10.1 — 2026-12-16
 
 - **Windows: cctabs starts on a PC without the Visual C++ runtime.** 0.10.0's `cctabs.exe` needed `VCRUNTIME140.dll`, which a fresh Windows 10 or 11 does not have, and stopped before printing anything (exit code -1073741515). The runtime is built into `cctabs.exe` now, and every Windows build is checked for it before release.
