@@ -1,12 +1,12 @@
 ---
 layout: home
 title: cctabs — Make Claude Code aware of the other tabs in your terminal
-description: "cctabs makes Claude Code aware of the other tabs in your terminal, so it can message them and hand out work. Nothing more, nothing less: your terminal and your tabs stay as they are. Works in Tabby, Orca and Herdr. For people who keep many Claude Code or Codex CLI sessions open; every tab can run its own account or backend, and the whole fleet comes back after a restart."
+description: "cctabs makes Claude Code aware of the other tabs in your terminal, so it can message them and hand out work. Your terminal and your tabs stay as they are. Works in Tabby, Orca and Herdr. For people who keep many Claude Code or Codex CLI sessions open; every tab can run its own account or backend, and the whole fleet comes back after a restart."
 
 hero:
   name: cctabs
   text: Make Claude Code aware of the other tabs in your terminal
-  tagline: "So it can message them and hand out work. Nothing more, nothing less: your terminal and your tabs stay as they are, with no tmux and no dashboard. Works in Tabby, Orca and Herdr."
+  tagline: "So it can message them and hand out work. Your terminal and your tabs stay as they are, with no tmux and no dashboard. Works in Tabby, Orca and Herdr."
   actions:
     - theme: brand
       text: Get Started
