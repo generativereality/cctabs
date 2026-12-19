@@ -2,7 +2,7 @@
 
 **Make Claude Code aware of the other tabs in your terminal, so it can message them and hand out work.**
 
-Nothing more, nothing less. Your terminal and your tabs stay as they are; cctabs adds the awareness. [Tabby](https://tabby.sh) is supported today.
+Your terminal and your tabs stay as they are; cctabs adds the awareness. It works in [Tabby](https://tabby.sh), [Orca](https://onorca.dev) and [Herdr](https://herdr.dev).
 
 https://github.com/user-attachments/assets/69a50f86-27dc-42b3-a401-330cac051810
 
