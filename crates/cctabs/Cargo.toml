@@ -1,6 +1,6 @@
 [package]
 name = "cctabs"
-version = "0.10.2"
+version = "0.10.3"
 description = "Claude Code and Codex CLI tab manager. Terminal tabs as the UI, no tmux."
 edition.workspace = true
 license.workspace = true

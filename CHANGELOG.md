@@ -3,6 +3,11 @@
 All notable changes to **cctabs** are listed here. The user-facing version of this
 page lives at [cctabs.com/changelog](https://cctabs.com/changelog).
 
+## 0.10.3 — 2026-12-19
+
+- **`cctabs key` answers Claude's unnumbered menus.** Current Claude Code shows the Bypass Permissions acceptance and the folder-trust question without option numbers, and `cctabs key` used to say the tab "shows no menu" and press nothing. It now reads those two dialogs, so `cctabs key <tab> 2` accepts bypass mode on a new machine. A menu it does not know is still left alone. The startup warning about the bypass question names that command.
+- **The plugin's entry in the `/plugin` catalog describes cctabs as it is now**, and a release can no longer go out while the two descriptions differ.
+
 ## 0.10.2 — 2026-12-17
 
 - **The update notice says how to update the way you installed.** When a newer cctabs is out, the `OUTDATED` warning now gives the command for this copy: `npm install -g @generativereality/cctabs` for an npm install, the install script for a copy in `~/.local/bin`, and the release zip on Windows. It used to tell everyone to use npm.
