@@ -103,7 +103,7 @@ pub fn read_menu(buffer: &str, question: &str) -> Option<Menu> {
         from = at + 1;
     }
     if found.len() < 2 {
-        return None;
+        return read_unnumbered(&fc, from_q, end);
     }
 
     let mut menu = Menu::default();
@@ -126,6 +126,49 @@ pub fn read_menu(buffer: &str, question: &str) -> Option<Menu> {
         }
     }
     Some(menu)
+}
+
+/// Claude Code's startup dialogs that draw their options with NO numbers (measured on Claude Code 2.1.3xx, Mac and
+/// Windows): `❯ No, exit` / `Yes, I accept` on the Bypass Permissions acceptance, and the folder-trust dialog in the
+/// same style. With whitespace squashed out there is no telling where one unnumbered option ends and the next begins,
+/// so these are read by their known labels, numbered 1, 2, … in the order they are drawn. Each label is a regex on the
+/// squashed text; the first is the option's text as `key` shows and matches it.
+const UNNUMBERED: &[&[(&str, &str)]] = &[
+    &[("No,exit", r"No,?exit"), ("Yes,Iaccept", r"Yes,?Iaccept")],
+    &[("No,exit", r"No,?exit"), ("Yes,Itrustthisfolder", r"Yes,?Itrustthisfolder")],
+];
+
+/// The unnumbered menu between the question (ending at `from_q`) and the footer at `end`, if it is one of
+/// [`UNNUMBERED`]. The cursor is the last option drawn with the ❯ glyph anywhere after the question, footer included,
+/// because a stream redraws only the lines that changed and appends them after the old ones.
+fn read_unnumbered(fc: &[char], from_q: usize, end: usize) -> Option<Menu> {
+    let region: String = fc[from_q..end].iter().collect();
+    let after: String = fc[from_q..].iter().collect();
+    'dialogs: for dialog in UNNUMBERED {
+        let mut at: Vec<(usize, usize)> = Vec::new(); // (first position, index in dialog)
+        for (i, (_, pat)) in dialog.iter().enumerate() {
+            let re = Regex::new(&format!("(?i){pat}")).unwrap();
+            let Some(m) = re.find(&region) else { continue 'dialogs };
+            at.push((m.start(), i));
+        }
+        at.sort();
+        let mut menu = Menu::default();
+        for (k, &(_, i)) in at.iter().enumerate() {
+            menu.options.push(MenuOption { n: k as u32 + 1, text: dialog[i].0.to_string() });
+        }
+        let alts = dialog.iter().map(|(_, p)| format!("({p})")).collect::<Vec<_>>().join("|");
+        let re = Regex::new(&format!("(?i)[❯›>](?:{alts})")).unwrap();
+        if let Some(m) = re.find_iter(&after).last() {
+            let hit = m.as_str().chars().skip(1).collect::<String>();
+            for (k, &(_, i)) in at.iter().enumerate() {
+                if Regex::new(&format!("(?i)^{}", dialog[i].1)).unwrap().is_match(&hit) {
+                    menu.cursor = Some(k as u32 + 1);
+                }
+            }
+        }
+        return Some(menu);
+    }
+    None
 }
 
 /// Which option `choice` names: a number ("2"), or a label ("Green") matched case-insensitively as the start of the
@@ -232,6 +275,47 @@ Entertoselect·↑/↓tonavigate·Esctocancel
         let m = read_menu(p, "Do you want to proceed?").unwrap();
         assert_eq!(m.options.len(), 3);
         assert_eq!(pick_option(&m, "No"), Ok(3));
+    }
+
+    // The Bypass Permissions acceptance as Claude Code draws it today: no numbers (seen on a Windows guest 18 Dec 2026,
+    // where `cctabs key … 2 -q "accept all responsibility"` used to answer "shows no menu").
+    const BYPASS: &str = "WARNING: Claude Code running in Bypass Permissions mode\n\
+        In Bypass Permissions mode, Claude Code will not ask for your approval before running potentially dangerous commands.\n\
+        By proceeding, you accept all responsibility for actions taken while running in Bypass Permissions mode.\n\
+        https://code.claude.com/docs/en/security\n\
+        ❯ No, exit\n  Yes, I accept\nEnter to confirm · Esc to cancel";
+
+    #[test]
+    fn reads_the_unnumbered_bypass_acceptance() {
+        let m = read_menu(BYPASS, "accept all responsibility").unwrap();
+        assert_eq!(m.options.iter().map(|o| o.text.as_str()).collect::<Vec<_>>(), vec!["No,exit", "Yes,Iaccept"]);
+        assert_eq!(m.cursor, Some(1));
+        assert_eq!(pick_option(&m, "2"), Ok(2));
+        assert_eq!(pick_option(&m, "Yes, I accept"), Ok(2));
+        assert_eq!(pick_option(&m, "yes"), Ok(2));
+    }
+
+    #[test]
+    fn reads_the_bypass_cursor_after_a_stream_redraw_past_the_footer() {
+        let moved = format!("{BYPASS}\n  No, exit\n❯ Yes, I accept");
+        assert_eq!(read_menu(&moved, "accept all responsibility").unwrap().cursor, Some(2));
+        // Squashed and run together, as a Windows ConPTY stream delivers it.
+        let flat = squash(&moved);
+        assert_eq!(read_menu(&flat, "accept all responsibility").unwrap().cursor, Some(2));
+    }
+
+    #[test]
+    fn reads_the_unnumbered_trust_dialog() {
+        let t = "Quick safety check: Is this a project you created or one you trust?\n❯ No, exit\n  Yes, I trust this folder\nEnter to confirm · Esc to cancel";
+        let m = read_menu(t, "Is this a project you created").unwrap();
+        assert_eq!(m.options[1].text, "Yes,Itrustthisfolder");
+        assert_eq!(m.cursor, Some(1));
+        assert_eq!(pick_option(&m, "Yes"), Ok(2));
+    }
+
+    #[test]
+    fn an_unknown_unnumbered_menu_is_still_no_menu() {
+        assert!(read_menu("Pick one?\n❯ Apples\n  Pears\nEnter to confirm", "Pick one?").is_none());
     }
 
     #[test]
