@@ -371,7 +371,7 @@ pub fn clear_startup_dialogs(adapter: &dyn TerminalAdapter, block_id: &str, opts
     let past_dialogs = || PAST_DIALOGS.is_match(&strip_ws(&read(14)));
 
     if bypass_accept_visible(&read(40)) {
-        crate::log::warn("Claude is asking, once for this machine, to accept running in Bypass Permissions mode. cctabs does not answer that for you — choose in the tab.");
+        crate::log::warn("Claude is asking, once for this machine, to accept running in Bypass Permissions mode. cctabs does not answer that on its own — choose in the tab, or accept it with: cctabs key <tab> \"Yes, I accept\" -q \"accept all responsibility\"");
         return Ok(false);
     }
 
@@ -419,7 +419,7 @@ pub fn clear_startup_dialogs(adapter: &dyn TerminalAdapter, block_id: &str, opts
             return Ok(true);
         }
         if bypass_accept_visible(&read(40)) {
-            crate::log::warn("Folder trusted. Claude is now asking, once for this machine, to accept running in Bypass Permissions mode. cctabs does not answer that for you — choose in the tab.");
+            crate::log::warn("Folder trusted. Claude is now asking, once for this machine, to accept running in Bypass Permissions mode. cctabs does not answer that on its own — choose in the tab, or accept it with: cctabs key <tab> \"Yes, I accept\" -q \"accept all responsibility\"");
             return Ok(false);
         }
         nap(700);
