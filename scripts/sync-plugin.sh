@@ -56,6 +56,23 @@ if ! cmp -s "$REPO_ROOT/.claude-plugin/plugin.json" "$PLUGINS_DIR/plugins/cctabs
   ERRORS=1
 fi
 
+# The marketplace's own catalog entry (.claude-plugin/marketplace.json in the
+# plugins repo) is what `/plugin` shows when someone browses. It keeps its own
+# copy of the description, which drifted for months while plugin.json was kept
+# current, so it is checked and synced from plugin.json too.
+MARKETPLACE="$PLUGINS_DIR/.claude-plugin/marketplace.json"
+catalog_description_matches() {
+  node -e '
+    const want = require(process.argv[1]).description;
+    const entry = require(process.argv[2]).plugins.find(p => p.name === "cctabs");
+    process.exit(entry && entry.description === want ? 0 : 1);
+  ' "$REPO_ROOT/.claude-plugin/plugin.json" "$MARKETPLACE"
+}
+if ! catalog_description_matches; then
+  echo "MISMATCH: the cctabs entry in plugins repo .claude-plugin/marketplace.json has another description than plugin.json"
+  ERRORS=1
+fi
+
 if [ "$CHECK_ONLY" = true ]; then
   if [ "$ERRORS" -ne 0 ]; then
     echo ""
@@ -77,16 +94,34 @@ cp "$REPO_ROOT/.claude-plugin/LICENSE" "$PLUGINS_DIR/plugins/cctabs/LICENSE"
 rm -rf "$PLUGINS_DIR/plugins/cctabs/skills/cctabs"
 cp -R "$REPO_ROOT/skills/cctabs" "$PLUGINS_DIR/plugins/cctabs/skills/cctabs"
 
+# Carry plugin.json's description into the catalog entry, touching nothing else
+# in the file (key order, indentation and the other plugins' entries stay as
+# they are).
+if ! catalog_description_matches; then
+  node -e '
+    const fs = require("fs");
+    const [src, file] = process.argv.slice(1);
+    const want = require(src).description;
+    const text = fs.readFileSync(file, "utf8");
+    const data = JSON.parse(text);
+    const entry = data.plugins.find(p => p.name === "cctabs");
+    if (!entry) { console.error("no cctabs entry in " + file); process.exit(1); }
+    const old = JSON.stringify(entry.description);
+    if (text.split(old).length !== 2) { console.error("cctabs description not unique in " + file); process.exit(1); }
+    fs.writeFileSync(file, text.replace(old, JSON.stringify(want)));
+  ' "$REPO_ROOT/.claude-plugin/plugin.json" "$MARKETPLACE"
+fi
+
 cd "$PLUGINS_DIR"
 # `git status`, not `git diff`: a sync that only ADDS files (the README,
 # LICENSE and icon, the first time) is invisible to `git diff`, and would be
 # reported as up to date and never pushed.
-if [ -z "$(git status --porcelain -- plugins/cctabs)" ]; then
+if [ -z "$(git status --porcelain -- plugins/cctabs .claude-plugin/marketplace.json)" ]; then
   echo "Plugins repo already up to date (v$VERSION)"
   exit 0
 fi
 
-git add plugins/cctabs
+git add plugins/cctabs .claude-plugin/marketplace.json
 git commit -m "chore: sync cctabs to $VERSION"
 git push
 
