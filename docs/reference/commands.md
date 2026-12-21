@@ -148,8 +148,9 @@ cctabs restore --dry              # print the decisions without acting on any of
 cctabs restore ~/Dev/myapp        # only consider sessions under one directory
 ```
 
-For each dead tab it finds the session by name (searching every project directory
-in every Claude config dir), then either types the resume into the tab's live
+For each dead tab it finds the newest session with the tab's name (searching every
+project directory in every Claude config dir, newest first), says which one and where
+it ran, then either types the resume into the tab's live
 shell or, when the shell is gone too, rebuilds the tab around it. The
 pre-restore tab order is restored once everything is back.
 
