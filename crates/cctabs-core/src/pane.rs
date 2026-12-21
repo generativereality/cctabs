@@ -96,24 +96,40 @@ pub struct LimitNotice {
     pub resets_at: Option<NaiveDateTime>,
 }
 
-/// **Claude Code's usage-limit line**, the newest of the last 40 rows. Three shapes, measured 13 Dec 2026 (Claude
-/// Code 2.1.346): `⎿  You've hit your weekly limit · resets Dec 14 at 12pm (Europe/Helsinki)`, the same line under
-/// the `/rate-limit-options` menu, and `⚠ Usage limit reached · limit resets Dec 14 at 12pm` once *Wait here* was
-/// picked. `now` is the local wall-clock time.
+/// **Claude Code's usage-limit line**, the newest of the last 40 rows. Three one-line shapes, measured 13 Dec 2026
+/// (Claude Code 2.1.346): `⎿  You've hit your weekly limit · resets Dec 14 at 12pm (Europe/Helsinki)`, the same line
+/// under the `/rate-limit-options` menu, and `⚠ Usage limit reached · limit resets Dec 14 at 12pm` once *Wait here*
+/// was picked. A fourth, on a Team seat (Claude Code 2.1.353, 21 Dec 2026), splits it over two lines, neither of which
+/// has both halves: `⎿  You've hit your individual spend limit · run /usage-credits to raise it, or visit …` and,
+/// below it, `Your weekly limit resets Dec 24 at 4am (Europe/Helsinki)`; the message is then both, joined with ` · `.
+/// `now` is the local wall-clock time.
 pub fn claude_read_limit(pane: &str, now: NaiveDateTime) -> Option<LimitNotice> {
-    let line = pane.lines().rev().take(40).find(|l| {
-        let ll = l.to_lowercase();
-        (ll.contains("hit your")
+    let clean = |l: &str| l.trim().trim_start_matches(['⎿', '⚠']).trim().to_string();
+    let rows: Vec<&str> = pane.lines().collect();
+    let first = rows.len().saturating_sub(40);
+    let message = (first..rows.len()).rev().find_map(|i| {
+        let ll = rows[i].to_lowercase();
+        let hit = ll.contains("hit your")
             || ll.contains("reached your")
-            || ll.contains("usage limit reached"))
-            && ll.contains("limit")
-            && ll.contains("reset")
+            || ll.contains("usage limit reached");
+        if !hit || !ll.contains("limit") {
+            return None;
+        }
+        if ll.contains("reset") {
+            return Some(clean(rows[i]));
+        }
+        // The two-line shape: the reset follows within a few rows (the first line can wrap at its address), before a
+        // blank row or the menu.
+        rows[i + 1..]
+            .iter()
+            .take(3)
+            .take_while(|l| !l.trim().is_empty() && !l.contains("What do you want to do?"))
+            .find(|l| {
+                let l = l.to_lowercase();
+                l.contains("limit") && l.contains("reset")
+            })
+            .map(|r| format!("{} · {}", clean(rows[i]), clean(r)))
     })?;
-    let message = line
-        .trim()
-        .trim_start_matches(['⎿', '⚠'])
-        .trim()
-        .to_string();
     let resets_at = parse_reset_time(&message, now);
     Some(LimitNotice { message, resets_at })
 }
@@ -123,8 +139,11 @@ pub fn claude_read_limit_now(pane: &str) -> Option<LimitNotice> {
     claude_read_limit(pane, chrono::Local::now().naive_local())
 }
 
-/// **When a limit lifts**, from `… resets 8:50pm …` (the next 8:50pm after `now`, so a time already past today is
-/// tomorrow's) or `… resets Dec 14 at 12pm …` (that day; a date more than a day behind `now` is next year's).
+/// **When a limit lifts**, from `… resets 8:50pm …` or `… resets Dec 14 at 12pm …` (that day; a date more than a day
+/// behind `now` is next year's). A time with no day belongs to a 5-hour window, so it is never more than 5 hours
+/// ahead: 1am read at 11pm is tomorrow's, but 12pm read at 12:05pm has just passed and stays today's (the old line is
+/// still on screen right after the reset), never tomorrow's, and 8:50pm read at 12:30am is last night's. A time behind
+/// `now` means the limit has lifted.
 pub fn parse_reset_time(msg: &str, now: NaiveDateTime) -> Option<NaiveDateTime> {
     let lower = msg.to_lowercase();
     let idx = lower.find("reset")?;
@@ -151,11 +170,14 @@ pub fn parse_reset_time(msg: &str, now: NaiveDateTime) -> Option<NaiveDateTime> 
             Some(this_year)
         };
     }
-    let mut dt = now.date().and_hms_opt(h24, m, 0)?;
-    if dt <= now {
-        dt += chrono::Duration::days(1);
-    }
-    Some(dt)
+    // Yesterday's, today's or tomorrow's: the one up to 6 hours ahead (an hour's slack over the window for a rounded
+    // time), else the newest one already behind `now`.
+    let today = now.date().and_hms_opt(h24, m, 0)?;
+    let days = [-1, 0, 1].map(|d| today + chrono::Duration::days(d));
+    days.iter()
+        .find(|t| **t >= now && **t - now <= chrono::Duration::hours(6))
+        .or_else(|| days.iter().rev().find(|t| **t <= now))
+        .copied()
 }
 
 /// `dec 14 at 12pm` → (12, 14): an English month name (or its first three letters) and a day, between "reset" and the
@@ -203,7 +225,7 @@ pub fn claude_waits_out_limit(pane: &str) -> bool {
 }
 
 /// **The digit of the limit menu's *Wait here, then continue automatically* row**, read off the pane, never a fixed
-/// position. ⛔ A row that names credits, buying or an upgrade is never the answer, whatever its other words.
+/// position. ⛔ A row that names credits, funds, buying or an upgrade is never the answer, whatever its other words.
 pub fn claude_limit_wait_key(pane: &str) -> Option<String> {
     let pane = strip_ansi(pane);
     let rows: Vec<&str> = pane.lines().rev().take(15).collect();
@@ -221,6 +243,7 @@ pub fn claude_limit_wait_key(pane: &str) -> Option<String> {
             "upgrade",
             "extra usage",
             "overage",
+            "fund",
         ]
         .iter()
         .any(|w| lower.contains(w));
@@ -411,24 +434,92 @@ mod tests {
     }
 
     #[test]
-    fn the_limit_line_is_read_with_its_reset_time_and_a_past_time_is_tomorrow() {
+    fn the_limit_line_is_read_with_its_reset_time_and_a_passed_time_stays_today() {
         let pane = "● Working…\nYou've hit your usage limit · resets 8:50pm (Europe/Helsinki)\n";
         let n = claude_read_limit(pane, at(2026, 12, 13, 18, 0)).expect("limit not read");
         assert!(n.message.contains("hit your usage limit"));
         assert_eq!(n.resets_at, Some(at(2026, 12, 13, 20, 50)));
+        // Right after the reset the old line is still on screen: it has passed, it is not tomorrow's (a session
+        // re-armed on it waited 24 h, 21 Dec 2026).
         assert_eq!(
             claude_read_limit(pane, at(2026, 12, 13, 21, 0))
                 .unwrap()
                 .resets_at,
-            Some(at(2026, 12, 14, 20, 50))
+            Some(at(2026, 12, 13, 20, 50))
         );
-        // At the real clock too.
-        let n = claude_read_limit_now(pane).unwrap();
-        assert!(n.resets_at.unwrap() > chrono::Local::now().naive_local());
+        // At the real clock too: an 8:50pm at most 6 hours ahead, or less than a day behind.
+        let now = chrono::Local::now().naive_local();
+        let r = claude_read_limit_now(pane).unwrap().resets_at.unwrap();
+        assert_eq!((r.hour(), r.minute()), (20, 50));
+        assert!(r - now <= chrono::Duration::hours(6) && now - r < chrono::Duration::days(1));
+        // After midnight the old line is last night's, not tonight's 20 hours on.
         assert_eq!(
-            (n.resets_at.unwrap().hour(), n.resets_at.unwrap().minute()),
-            (20, 50)
+            claude_read_limit(pane, at(2026, 12, 14, 0, 30))
+                .unwrap()
+                .resets_at,
+            Some(at(2026, 12, 13, 20, 50))
         );
+    }
+
+    #[test]
+    fn a_time_only_reset_is_at_most_six_hours_ahead() {
+        // Across midnight: 1am read at 11pm is tomorrow's.
+        assert_eq!(
+            parse_reset_time("resets 1am", at(2026, 12, 13, 23, 0)),
+            Some(at(2026, 12, 14, 1, 0))
+        );
+        // The 5-hour window's last minutes, read the minute after: passed, today.
+        assert_eq!(
+            parse_reset_time("· resets 12pm", at(2026, 12, 21, 12, 1)),
+            Some(at(2026, 12, 21, 12, 0))
+        );
+        // Read at the very minute it names: that minute, not 24 h on.
+        assert_eq!(
+            parse_reset_time("resets 12pm", at(2026, 12, 21, 12, 0)),
+            Some(at(2026, 12, 21, 12, 0))
+        );
+        // Ahead today, the ordinary case.
+        assert_eq!(
+            parse_reset_time("resets 3:30pm", at(2026, 12, 21, 11, 0)),
+            Some(at(2026, 12, 21, 15, 30))
+        );
+    }
+
+    /// A Team seat at 100% of its week, Claude Code 2.1.353, 21 Dec 2026.
+    const TEAM_SPEND_MENU: &str = "  ⎿  You've hit your individual spend limit · run /usage-credits to raise it, or visit \
+        https://claude.ai/admin-settings/usage\n     Your weekly limit resets Dec 24 at 4am (Europe/Helsinki)\n  \
+        What do you want to do?\n  ❯ 1. Stop and wait for limit to reset\n    2. Wait here, then continue \
+        automatically at Dec 24 at 4am\n    3. Add funds to continue with usage credits\n";
+
+    #[test]
+    fn a_team_seats_two_line_spend_limit_is_read_with_its_day() {
+        let n =
+            claude_read_limit(TEAM_SPEND_MENU, at(2026, 12, 21, 17, 0)).expect("limit not read");
+        assert_eq!(n.resets_at, Some(at(2026, 12, 24, 4, 0)), "{}", n.message);
+        assert!(
+            n.message
+                .starts_with("You've hit your individual spend limit"),
+            "{}",
+            n.message
+        );
+        assert_eq!(
+            limit_reset_words(&n.message).as_deref(),
+            Some("Dec 24 at 4am (Europe/Helsinki)")
+        );
+        // The address wrapped onto a row of its own in a narrow pane.
+        let wrapped = TEAM_SPEND_MENU.replace(" https://", "\n     https://");
+        let n =
+            claude_read_limit(&wrapped, at(2026, 12, 21, 17, 0)).expect("wrapped limit not read");
+        assert_eq!(n.resets_at, Some(at(2026, 12, 24, 4, 0)), "{}", n.message);
+        // The hit line alone, its reset line gone past a blank row, is not read: as before, a limit names its reset.
+        let alone = "  ⎿  You've hit your individual spend limit · run /usage-credits to raise it\n\n  later\n";
+        assert!(claude_read_limit(alone, at(2026, 12, 21, 17, 0)).is_none());
+        assert_eq!(claude_limit_wait_key(TEAM_SPEND_MENU).as_deref(), Some("2"));
+        let funded = TEAM_SPEND_MENU.replace(
+            "2. Wait here, then continue automatically",
+            "2. Wait here, then continue automatically after adding funds",
+        );
+        assert_eq!(claude_limit_wait_key(&funded), None);
     }
 
     #[test]
