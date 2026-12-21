@@ -1,12 +1,11 @@
-import { h } from 'vue'
 import DefaultTheme from 'vitepress/theme'
 import DemoClip from './DemoClip.vue'
+import HomePage from './HomePage.vue'
 
 export default {
   extends: DefaultTheme,
-  Layout: () =>
-    h(DefaultTheme.Layout, null, {
-      // The demo clip sits right under the hero on the home page
-      'home-hero-after': () => h(DemoClip),
-    }),
+  enhanceApp({ app }) {
+    app.component('HomePage', HomePage) // docs/index.md
+    app.component('DemoClip', DemoClip) // docs/guide/features.md
+  },
 }

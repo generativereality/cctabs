@@ -68,8 +68,7 @@ as-is.
 ## What it's made of
 
 cctabs is written in Rust: one native program of a few megabytes for macOS,
-Linux and Windows, with no runtime to install, and a command answers in about
-20 ms. It was TypeScript on Node until 0.10; npm still delivers it for people
+Linux and Windows, with no runtime to install, and it starts in about 10 ms. It was TypeScript on Node until 0.10; npm still delivers it for people
 who like installing that way, but it doesn't need Node to run.
 
 ## Installing it

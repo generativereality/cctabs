@@ -17,21 +17,7 @@
 
 <style scoped>
 .demo-clip {
-  max-width: 1152px;
-  margin: 0 auto;
-  padding: 8px 24px 32px;
-}
-
-@media (min-width: 640px) {
-  .demo-clip {
-    padding: 8px 48px 48px;
-  }
-}
-
-@media (min-width: 960px) {
-  .demo-clip {
-    padding: 8px 64px 56px;
-  }
+  margin: 24px 0 8px;
 }
 
 .demo-clip video {
