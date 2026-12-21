@@ -5,6 +5,7 @@ page lives at [cctabs.com/changelog](https://cctabs.com/changelog).
 
 ## Unreleased
 
+- **cctabs says which Herdr it works in: Herdr TUI, the `herdr` command.** The new Herdr app is a separate program that shares no tabs with the TUI, and cctabs does not drive it. Run inside the app, cctabs used to say it was in Ghostty; it now names the app and points to https://herdr.dev/tui. The README, the docs, the skill and `cctabs doctor` say the same.
 - **cctabs-core reads Claude's usage limit on a Team seat.** There Claude Code splits the notice over two lines (*You've hit your individual spend limit …* and, below it, *Your weekly limit resets Dec 24 at 4am*), and neither line was read as a limit. Both are now, with the day it lifts.
 - **A reset time with no day that has just passed is read as passed, not as tomorrow's.** Right after a 5-hour limit lifts, the old *resets 12pm* line is still on screen, and it was read as 12pm the next day, 24 hours off. A time with no day is now never taken as more than a few hours ahead.
 - The limit menu's *Wait here* row is never picked when it mentions adding funds, as it already wasn't for credits or upgrades.
