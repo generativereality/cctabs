@@ -3,6 +3,12 @@
 All notable changes to **cctabs** are listed here. The user-facing version of this
 page lives at [cctabs.com/changelog](https://cctabs.com/changelog).
 
+## Unreleased
+
+- **cctabs-core reads Claude's usage limit on a Team seat.** There Claude Code splits the notice over two lines (*You've hit your individual spend limit …* and, below it, *Your weekly limit resets Dec 24 at 4am*), and neither line was read as a limit. Both are now, with the day it lifts.
+- **A reset time with no day that has just passed is read as passed, not as tomorrow's.** Right after a 5-hour limit lifts, the old *resets 12pm* line is still on screen, and it was read as 12pm the next day, 24 hours off. A time with no day is now never taken as more than a few hours ahead.
+- The limit menu's *Wait here* row is never picked when it mentions adding funds, as it already wasn't for credits or upgrades.
+
 ## 0.10.3 — 2026-12-19
 
 - **`cctabs key` answers Claude's unnumbered menus.** Current Claude Code shows the Bypass Permissions acceptance and the folder-trust question without option numbers, and `cctabs key` used to say the tab "shows no menu" and press nothing. It now reads those two dialogs, so `cctabs key <tab> 2` accepts bypass mode on a new machine. A menu it does not know is still left alone. The startup warning about the bypass question names that command.
