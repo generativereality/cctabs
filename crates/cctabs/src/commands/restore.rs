@@ -36,7 +36,7 @@ use crate::core::open_codex::{codex_launch_body, open_codex_session, OpenCodexOp
 use crate::core::open_session::{open_session, read_tab, OpenSessionOptions};
 use crate::core::restore_age::{now_ms, parse_age_cutoff, suspend_older_than};
 use crate::core::restore_plan::{build_desired_order, plan_restore, PlanDeps, PlannedEntry, ResolvedSession, RestoreAction, RestoreEntry};
-use crate::core::session::{find_sessions_by_name_globally, locate_session_by_id, reset_title_index_cache, resolve_tab_session};
+use crate::core::session::{locate_session_by_id, reset_title_index_cache, resolve_tab_session, NamedSessionSearch};
 use crate::core::session_dir::session_dir_from_transcript;
 use crate::core::session_rows::collect_session_rows;
 use crate::core::shell::{platform_name, resolve_tab_shell, shell_quote_arg};
@@ -689,6 +689,7 @@ pub fn build_plan_deps<'a>(adapter: &'a dyn TerminalAdapter, opts: PlanDepsOpts<
     };
     let has_rows = opts.proc_rows.is_some();
     let scope = opts.session_scope;
+    let by_name = RefCell::new(None);
 
     PlanDeps {
         current_tab_id: opts.current_tab_id,
@@ -741,7 +742,7 @@ pub fn build_plan_deps<'a>(adapter: &'a dyn TerminalAdapter, opts: PlanDepsOpts<
             }
         }),
         confirm_empty: Box::new(move |block_id| adapter.confirm_scrollback_empty(block_id, 3, 500)),
-        resolve_session: Box::new(move |entry| match resolve_entry_session(entry, &scope, &codex_sessions) {
+        resolve_session: Box::new(move |entry| match resolve_entry_session(entry, &scope, &codex_sessions, &by_name) {
             Ok(s) => s,
             Err(e) => {
                 error.keep(e);
@@ -763,8 +764,14 @@ pub fn build_plan_deps<'a>(adapter: &'a dyn TerminalAdapter, opts: PlanDepsOpts<
 ///     known even when the manifest didn't record one);
 ///   - a directory, which resolves worktree-aware and newest-first, so a `--worktree` tab picks its worktree session
 ///     over a stale repo-root one;
-///   - name only, which searches every project in every config dir and takes the newest match.
-fn resolve_entry_session(entry: &RestoreEntry, scope: &ConfigDirScope, codex_sessions: &[CodexSession]) -> Result<Option<ResolvedSession>> {
+///   - name only, which searches every project in every config dir and takes the newest match. `by_name` keeps that
+///     search from one entry to the next.
+fn resolve_entry_session(
+    entry: &RestoreEntry,
+    scope: &ConfigDirScope,
+    codex_sessions: &[CodexSession],
+    by_name: &RefCell<Option<NamedSessionSearch>>,
+) -> Result<Option<ResolvedSession>> {
     if entry.engine == Some(Engine::Codex) {
         let hit = codex_sessions.iter().find(|s| Some(&s.id) == entry.session_id.as_ref());
         return Ok(hit.map(|h| ResolvedSession {
@@ -810,23 +817,24 @@ fn resolve_entry_session(entry: &RestoreEntry, scope: &ConfigDirScope, codex_ses
         return Ok(hit.map(|h| ResolvedSession { id: h.id, dir: h.dir, backend: h.origin.backend, config_dir: h.origin.config_dir }));
     }
 
-    let sessions = find_sessions_by_name_globally(&entry.name, scope)?;
-    let Some(best) = sessions.first() else { return Ok(None) };
-    if sessions.len() > 1 {
-        // Say which one won — with several Claude accounts in play, "newest" can mean a different account than the
-        // user expected.
-        let where_ = match &best.origin.backend {
-            Some(b) if !b.is_empty() => format!("{}, backend {b}", best.cwd),
-            _ => best.cwd.clone(),
-        };
-        log::log(format!("  {} — multiple sessions across projects, picking newest ({where_})", entry.name));
-    }
-    Ok(Some(ResolvedSession {
-        id: best.id.clone(),
-        dir: best.cwd.clone(),
-        backend: best.origin.backend.clone(),
-        config_dir: best.origin.config_dir.clone(),
-    }))
+    let mut by_name = by_name.borrow_mut();
+    let search = match by_name.as_mut() {
+        Some(s) => s,
+        None => {
+            // Said before the reading starts: on a long history this can take a while.
+            log::info("Looking for each tab's session by name, newest first…");
+            by_name.insert(NamedSessionSearch::new(scope)?)
+        }
+    };
+    let Some(hit) = search.find(&entry.name) else { return Ok(None) };
+    // Say where it ran: a name can exist in several projects, and with several Claude accounts in play "newest" can
+    // be a different one than the user expected.
+    let where_ = match &hit.origin.backend {
+        Some(b) if !b.is_empty() => format!("{}, backend {b}", hit.dir),
+        _ => hit.dir.clone(),
+    };
+    log::log(format!("  {} — newest session with this name: {} ({where_})", entry.name, short_id(Some(&hit.id))));
+    Ok(Some(ResolvedSession { id: hit.id, dir: hit.dir, backend: hit.origin.backend, config_dir: hit.origin.config_dir }))
 }
 
 /// `abcdef01…`, or `fresh` for no session. Shared with `restart`.
@@ -1333,7 +1341,7 @@ fn execute_plan(
                         LaunchJudgement::Ok => {
                             return Ok(Some(SpawnVerdict {
                                 outcome: RestoreOutcome::Restored,
-                                note: format!("✔ running {} (its process stayed up)", short_id(Some(sid))),
+                                note: format!("✔ resumed {}, running", short_id(Some(sid))),
                             }))
                         }
                         // A screen reading "idle" is not enough while the process is unproven: it can be the frame
