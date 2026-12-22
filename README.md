@@ -6,7 +6,7 @@ Your terminal and your tabs stay as they are; cctabs adds the awareness. It work
 
 https://github.com/user-attachments/assets/69a50f86-27dc-42b3-a401-330cac051810
 
-No video above? [Watch the 47-second demo on cctabs.com](https://cctabs.com).
+No video above? [Watch the 47-second demo on cctabs.com](https://cctabs.com/guide/features).
 
 - **Claude hands out the work.** It opens tabs by name, reads what each one is doing, and sends them prompts (`cctabs send`), on any account or backend, checking that the message arrived.
 - **Built for 20+ sessions.** Around ten you can juggle by hand; past that you need orchestration, and Claude Code can do it itself.
@@ -16,7 +16,7 @@ No video above? [Watch the 47-second demo on cctabs.com](https://cctabs.com).
 - **Restore after a restart.** Every tab comes back, named, in order, resumed.
 - And: tab colours by account or by rule, reorder tabs by recent activity, suspend idle tabs so they stop taking memory.
 
-cctabs is one small native program, written in Rust: nothing else to install, and it answers in about 20 ms.
+cctabs is one small native program, written in Rust: nothing else to install, and it starts in about 10 ms.
 
 CLI command: `cctabs` (also installed as `cctab`) · Website: [cctabs.com](https://cctabs.com)
 

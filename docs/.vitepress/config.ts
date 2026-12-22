@@ -2,7 +2,7 @@ import { defineConfig } from 'vitepress'
 
 const siteUrl = 'https://cctabs.com'
 const ogTitle = 'cctabs — Make Claude Code aware of the other tabs in your terminal'
-const ogDescription = 'cctabs makes Claude Code aware of the other tabs in your terminal, so it can message them and hand out work. Nothing more, nothing less: your terminal and your tabs stay as they are. Tabby is supported today. For people who keep many Claude Code or Codex CLI sessions open; every tab can run its own account or backend, and the whole fleet comes back after a restart.'
+const ogDescription = 'cctabs makes Claude Code aware of the other tabs in your terminal, so it can message them and hand out work. Your terminal and your tabs stay as they are. Works in Tabby, Orca and Herdr TUI. For people who keep many Claude Code or Codex CLI sessions open; every tab can run its own account or backend, and the whole fleet comes back after a restart.'
 
 export default defineConfig({
   title: 'cctabs',
@@ -73,6 +73,7 @@ export default defineConfig({
         items: [
           { text: 'What is cctabs?', link: '/guide/what-is-cctabs' },
           { text: 'Getting Started', link: '/guide/getting-started' },
+          { text: 'Everything It Does', link: '/guide/features' },
         ],
       },
       {
