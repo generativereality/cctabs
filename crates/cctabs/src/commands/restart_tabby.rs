@@ -380,7 +380,7 @@ fn run_prepare_reboot(ctx: &Ctx) -> anyhow::Result<()> {
     platform_or_exit();
     let terminal = detect_terminal();
     if !matches!(terminal, KnownTerminal::Tabby | KnownTerminal::Orca | KnownTerminal::Herdr) {
-        log::fail("Run this from inside a Tabby, Orca or Herdr tab.");
+        log::fail("Run this from inside a Tabby, Orca or Herdr TUI tab.");
     }
     let adapter = require_adapter();
     save_and_close(

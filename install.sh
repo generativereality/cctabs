@@ -41,7 +41,7 @@ case ":$PATH:" in
 esac
 echo ""
 echo "Prerequisites:"
-echo "  • A terminal cctabs drives: Tabby (https://tabby.sh), Orca or Herdr"
+echo "  • A terminal cctabs drives: Tabby (https://tabby.sh), Orca or Herdr TUI (https://herdr.dev/tui)"
 echo "  • In Tabby, the cctabs companion plugin, installed from inside a Tabby tab:"
 echo "    cctabs install-tabby-plugin"
 echo ""
