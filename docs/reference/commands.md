@@ -513,6 +513,26 @@ things make the hand-copy easy to get wrong, and this command handles each:
   renaming it in place doesn't help: resolution matches the `customTitle` inside
   the transcripts, not the directory name.
 
+### Claude Code asks about the other account
+
+Since version 2.1.339 Claude Code stops when a conversation is opened on a different
+account than it started on: *This session belongs to another account*, with *Exit*
+highlighted. You named the account with `--to`, so `profile-copy` answers it with
+*Copy to … and continue*. What that means:
+
+- **The other account gets the whole conversation**, with the files Claude read in
+  it. If that account belongs to an organization, its admins may be able to read it.
+  `profile-copy` says so before it copies, also with `--dry`.
+- **Claude Code continues in a new session.** It gets the name you chose. The copy
+  from before the question is kept as `<name> (before the move)`.
+- **Claude can't use its earlier thinking there** when the account is in another
+  organization, so the first replies may be slower and use more tokens.
+
+To answer the question yourself, use `--no-open` and open the copy with
+`cctabs resume <name>`. `resume` and `restore` never answer it for you: they say
+that the tab is waiting. If `profile-copy` can't get past the question, it says
+what to choose and ends with exit code 2.
+
 ### Why `--to` names a preset
 
 A preset names the account, so the copy reopens under it and tabs spawned from it

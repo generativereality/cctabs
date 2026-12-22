@@ -136,6 +136,13 @@ pub fn read_menu(buffer: &str, question: &str) -> Option<Menu> {
 const UNNUMBERED: &[&[(&str, &str)]] = &[
     &[("No,exit", r"No,?exit"), ("Yes,Iaccept", r"Yes,?Iaccept")],
     &[("No,exit", r"No,?exit"), ("Yes,Itrustthisfolder", r"Yes,?Itrustthisfolder")],
+    // A conversation opened on another account than it started on (Claude Code 2.1.355), and the question after it.
+    &[
+        ("ExitClaudeCode", "ExitClaudeCode"),
+        ("Changelogin", "Changelogin"),
+        ("Copytothisaccountandcontinue", r"Copyto.{1,200}?andcontinue"),
+    ],
+    &[("Continue", "Continue"), ("GoBack", "GoBack")],
 ];
 
 /// The unnumbered menu between the question (ending at `from_q`) and the footer at `end`, if it is one of
@@ -311,6 +318,18 @@ Entertoselect·↑/↓tonavigate·Esctocancel
         assert_eq!(m.options[1].text, "Yes,Itrustthisfolder");
         assert_eq!(m.cursor, Some(1));
         assert_eq!(pick_option(&m, "Yes"), Ok(2));
+    }
+
+    #[test]
+    fn reads_the_two_questions_about_another_account() {
+        let belongs = "This session belongs to another account\nStarted as another account\nLogged in as me@example.org\n❯ Exit Claude Code\n  Change login\n  Copy to me@example.org and continue\nenter to confirm · esc to exit";
+        let m = read_menu(belongs, "belongs to another account").unwrap();
+        assert_eq!((m.options.len(), m.cursor), (3, Some(1)));
+        assert_eq!(pick_option(&m, "Copy to"), Ok(3));
+        let shares = "Copy this session to me@example.org?\nContinuing this conversation in a new account shares its history, including the files that Claude read, with that account.\n  Continue\n❯ Go Back\nenter to confirm · esc to cancel";
+        let m = read_menu(shares, "shares its history").unwrap();
+        assert_eq!((m.options.len(), m.cursor), (2, Some(2)));
+        assert_eq!(pick_option(&m, "Continue"), Ok(1));
     }
 
     #[test]

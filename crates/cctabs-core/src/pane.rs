@@ -260,14 +260,27 @@ pub fn claude_limit_wait_key(pane: &str) -> Option<String> {
 /// belongs to another account* (Exit / Change login / Copy to <account> and continue; the default is Exit) gets the
 /// copy row (`"and continue"`, matched as a substring), and *Continuing this conversation in a new account shares its
 /// history …* (Continue / Go Back; the default is Go Back) gets `"Continue"` (the row that reads exactly that).
-/// Measured on Claude Code 2.1.346, 13 Dec 2026. `None` for any other pane.
+/// Measured on Claude Code 2.1.346 and 2.1.355, December 2026. `None` for any other pane. Compared without
+/// whitespace, because a narrow pane wraps both questions and a long account name wraps the copy row.
 pub fn claude_account_move_choice(pane: &str) -> Option<&'static str> {
-    let tail: Vec<&str> = pane.lines().rev().take(20).collect();
-    let has = |s: &str| tail.iter().any(|l| l.contains(s));
-    if has("This session belongs to another account") && has("and continue") {
-        Some("and continue")
-    } else if has("in a new account shares its history") && has("Go Back") {
+    // Blank rows don't count: a terminal's screen has empty rows below a short conversation.
+    let tail: Vec<&str> = pane
+        .lines()
+        .rev()
+        .filter(|l| !l.trim().is_empty())
+        .take(24)
+        .collect();
+    let flat: String = tail
+        .into_iter()
+        .rev()
+        .flat_map(str::chars)
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    let has = |s: &str| flat.contains(s);
+    if has("inanewaccountsharesitshistory") && has("GoBack") {
         Some("Continue")
+    } else if has("Thissessionbelongstoanotheraccount") && has("andcontinue") {
+        Some("and continue")
     } else {
         None
     }
@@ -571,6 +584,20 @@ mod tests {
         assert_eq!(
             claude_account_move_choice("\u{276f} 1. Yes\n  2. No\n"),
             None
+        );
+        // A tall screen has empty rows below the question.
+        assert_eq!(
+            claude_account_move_choice(&format!("{BELONGS}{}", "\n".repeat(60))),
+            Some("and continue")
+        );
+        // A narrow pane breaks both the sentence and the row.
+        assert_eq!(
+            claude_account_move_choice(&SHARES.replace("in a new account", "in a new\n  account")),
+            Some("Continue")
+        );
+        assert_eq!(
+            claude_account_move_choice(&BELONGS.replace(" and continue", "\n    and continue")),
+            Some("and continue")
         );
     }
 

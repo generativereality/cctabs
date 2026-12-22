@@ -209,6 +209,11 @@ transcript **and its sidecar** (the `<session-id>/` directory holding `subagents
 and `tool-results/` — sometimes hundreds of files) into the target profile, names
 the copy distinctly, and opens it in a tab under that account.
 
+Claude Code asks before a conversation continues on another account. `--to` names the
+account, so cctabs answers *copy and continue* and the tab is ready for your next
+message. The whole conversation goes to that account, with the files Claude read in
+it; if it belongs to an organization, its admins may be able to read it.
+
 Default is a copy, which diverges cleanly like `--fork-session`. `--move` removes
 the source afterwards, but refuses while the source is still running: a `mv`
 within one filesystem is a rename, so the running `claude` follows the file and

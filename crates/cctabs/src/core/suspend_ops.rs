@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use anyhow::{bail, Result};
 use regex::Regex;
 
+use crate::core::account_question::account_question;
 use crate::core::adapter::{AdapterMethod, NewBlock, OpenTabOpts, PromptDelivery, TerminalAdapter, WorkspaceMatch};
 use crate::core::backends::launch_env_for;
 use crate::core::claude_procs::{live_session_pids, match_tabs_to_claude, read_process_table, ProcRow, ProcTab};
@@ -792,6 +793,12 @@ pub fn wake_suspended_tab(adapter: &dyn TerminalAdapter, t: &WakeTarget, timeout
             }
             sleep(800);
             continue;
+        }
+        if account_question(&tail).is_some() {
+            return Ok(WakeResult::fail(format!(
+                "\"{}\" is waiting: its conversation belongs to another account than the one it is signed in to now. cctabs does not answer that one for you — open the tab and choose.",
+                t.name
+            )));
         }
         if mcp_approval_dialog_visible(&tail) {
             return Ok(WakeResult::fail(format!(

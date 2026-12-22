@@ -22,6 +22,15 @@ invisible from the other side.
   file count, and any relocation, without touching anything.
 - The copy carries the session's **sidecar** (`subagents/`, `tool-results/`).
   Never hand-copy just the `.jsonl`; that silently discards all subagent history.
+- **Only move a session to an account the user named.** The other account gets the
+  whole conversation, including files Claude read, and an organization's admins may
+  be able to read it. Claude Code (2.1.339 and later) asks about this when the copy
+  opens; `profile-copy` answers *Copy to … and continue* because `--to` names the
+  account. Pass its warning on to the user.
+- Exit code 2 means the tab is open but still waiting on that question. Tell the
+  user what it asks. `resume` and `restore` never answer it, and neither should you
+  without the user's word; with it: `cctabs key <tab> "Copy to" -q "belongs to another
+  account"`, then `cctabs key <tab> Continue -q "shares its history"`.
 - The new tab is named `<source>-<preset>` by default so prefix matching stays
   unambiguous while the source is still open. `-n` overrides.
 

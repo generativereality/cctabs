@@ -5,6 +5,11 @@ page lives at [cctabs.com/changelog](https://cctabs.com/changelog).
 
 ## Unreleased
 
+- **`cctabs profile-copy` gets past Claude Code's question about another account.** Since Claude Code 2.1.339 a conversation opened on another account stops at *This session belongs to another account*, with *Exit* highlighted. The new tab sat there while cctabs reported it as open. Naming the account with `--to` is the answer to that question, so cctabs now picks *Copy to … and continue*, and the tab is ready for the next message. Before copying, it says that the whole conversation goes to that account and that an organization's admins may be able to read it.
+- **The moved session keeps its name.** Claude Code continues in a new session called *&lt;first prompt&gt; (Branch)*, which left the name on the older copy, where a later `restore` could pick it up. The new session now gets the name, and the copy from before the question is kept as *&lt;name&gt; (before the move)*.
+- **A tab left on that question says so.** `resume`, `restore` and `wake` stop waiting and tell you what the tab asks; they never answer it for you. `cctabs key` can answer it. `profile-copy` ends with exit code 2 if it could not get past it.
+- `cctabs profile-copy --to ~/.claude` opens your default account as it is. It used to start Claude Code as if it had never been set up.
+- A folder-trust question that is drawn late, on a busy computer, is now noticed when resuming a session.
 - **cctabs-core reads Claude's usage limit on a Team seat.** There Claude Code splits the notice over two lines (*You've hit your individual spend limit …* and, below it, *Your weekly limit resets Dec 24 at 4am*), and neither line was read as a limit. Both are now, with the day it lifts.
 - **A reset time with no day that has just passed is read as passed, not as tomorrow's.** Right after a 5-hour limit lifts, the old *resets 12pm* line is still on screen, and it was read as 12pm the next day, 24 hours off. A time with no day is now never taken as more than a few hours ahead.
 - The limit menu's *Wait here* row is never picked when it mentions adding funds, as it already wasn't for credits or upgrades.

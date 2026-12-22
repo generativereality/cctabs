@@ -21,6 +21,7 @@ use std::time::{Duration, Instant};
 use anyhow::Result;
 
 use crate::cli::{Arg, Command, Ctx};
+use crate::core::account_question::account_question;
 use crate::core::adapter::{require_adapter, AdapterMethod, TerminalAdapter};
 use crate::core::backends::{launch_env_for, resolve_backend};
 use crate::core::claude_procs::{live_session_pids, read_process_table, ProcRow, ProcTab};
@@ -32,7 +33,7 @@ use crate::core::config_dirs::{list_claude_config_dirs, resolve_path, ClaudeConf
 use crate::core::fleet_state::{bring_app_to_front, clear_pending, fleet_dir, pending_reason_text, read_pending, Platform, RestartableApp};
 use crate::core::manifest::parse_manifest;
 use crate::core::open_codex::{codex_launch_body, open_codex_session, OpenCodexOptions};
-use crate::core::open_session::{open_session, OpenSessionOptions};
+use crate::core::open_session::{open_session, read_tab, OpenSessionOptions};
 use crate::core::restore_age::{now_ms, parse_age_cutoff, suspend_older_than};
 use crate::core::restore_plan::{build_desired_order, plan_restore, PlanDeps, PlannedEntry, ResolvedSession, RestoreAction, RestoreEntry};
 use crate::core::session::{find_sessions_by_name_globally, locate_session_by_id, reset_title_index_cache, resolve_tab_session};
@@ -1164,6 +1165,15 @@ pub fn judge_launch(o: &LaunchObservation, session_id: &str) -> LaunchJudgement 
     LaunchJudgement::Wait
 }
 
+/// The verdict for a tab whose Claude runs, but stands on *This session belongs to another account*: the process is
+/// there and the session is on disk, so every other check calls it restored.
+fn waits_on_account_question(adapter: &dyn TerminalAdapter, block_id: Option<&str>) -> Option<SpawnVerdict> {
+    account_question(&read_tab(adapter, block_id?, 40)).map(|_| SpawnVerdict {
+        outcome: RestoreOutcome::Unverified,
+        note: "? waiting on you: this conversation belongs to another account than the one signed in there — answer in the tab".into(),
+    })
+}
+
 /// How long to let a freshly spawned tab settle before verifying it.
 ///
 /// Two things have to have happened: the process has to exist (immediate when the backend advertises
@@ -1312,6 +1322,9 @@ fn execute_plan(
             &attached,
             |i, final_round| {
                 let p = &plan[i];
+                if let Some(waiting) = waits_on_account_question(adapter, p.block_id.as_deref()) {
+                    return Ok(Some(waiting));
+                }
                 // The process's own argv is the strongest answer — once it has stayed up (see LAUNCH_SUSTAIN_MS). It
                 // needs no readable screen and no title on disk.
                 if let Some(sid) = p.session_id.as_deref().filter(|s| !s.is_empty()) {
@@ -1583,6 +1596,11 @@ fn verify_spawns(
             // unproven, "restored" has to wait.
             if verdict.outcome == RestoreOutcome::Restored && launch == LaunchJudgement::Wait {
                 return Ok(None);
+            }
+            if verdict.outcome == RestoreOutcome::Restored {
+                if let Some(w) = waits_on_account_question(adapter, term.map(|b| b.blockid.as_str())) {
+                    return Ok(Some(SpawnVerdict { outcome: w.outcome, note: format!("{} [{}]", w.note, head(tab_id, 8)) }));
+                }
             }
             // Anything short of confirmed is re-checked until the deadline. A tab that has not attached its PTY yet —
             // which under load can take longer than the plugin's own 20s wait — reads exactly like one that never
