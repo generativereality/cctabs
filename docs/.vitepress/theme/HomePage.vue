@@ -96,6 +96,14 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', openTable))
             <div class="pick"><div class="need">Branch a conversation into a new tab and try another way</div><a class="tool" href="/reference/commands#cctabs-fork">cctabs fork</a></div>
             <div class="pick"><div class="need">Suspend tabs you aren't using: they keep their place and stop taking memory</div><a class="tool" :href="`${GITHUB}/blob/main/skills/cctabs/references/suspended-tabs.md`">suspended tabs</a></div>
           </div>
+          <div class="facts">
+            <div><h3>Built for 20+ sessions</h3><p>Around ten sessions you can still juggle by hand. Past that you need orchestration. cctabs names every tab, shows which sessions are busy and which are waiting for you, and lets Claude open, read and message the rest.</p></div>
+            <div><h3>Restore after a restart</h3><p>Restart the computer and every tab comes back, named, in its original order, resumed where it left off. cctabs can also restart Tabby itself, or the whole fleet onto a new Claude Code version, without losing a conversation.</p></div>
+            <div><h3>Any account, any backend, per tab</h3><p>Tabs a session spawns stay on its account, and resume finds each session under the account it belongs to. When one account runs out of quota, move the session to another account and pick it up there.</p></div>
+            <div><h3>Claude drives the tabs</h3><p>One plugin install gives Claude Code the CLI and a skill to use it. Claude checks what is already running, opens new tabs, starts sessions in them, reads their output and sends them work.</p></div>
+            <div><h3>Claude Code and Codex CLI</h3><p>cctabs runs both, and one set of tabs can mix them. Colour the tabs, one colour per Claude account, or sort them by recent activity.</p></div>
+            <div><h3>macOS, Windows and Linux</h3><p>Tested on macOS and Windows 11. Linux builds ship with every release, but no terminal has been tried there yet.</p></div>
+          </div>
           <p class="say more"><a href="/guide/features">Everything it does, with the demo</a><a href="/guide/workflows#resuming-after-a-restart">How restore works</a><a href="/reference/commands#cctabs-color">Tab colours</a><a href="/reference/commands#cctabs-sort">Sorting tabs</a><a href="/reference/commands">All commands</a></p>
         </section>
 

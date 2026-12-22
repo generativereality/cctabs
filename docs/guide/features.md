@@ -25,7 +25,7 @@ Run one tab on your own Claude account, the next on a client's or your company's
 
 ## Out of quota? Move the session
 
-When one account runs out, move the session to another and pick it up right where it left off. cctabs copies the whole conversation, subagent history included, and opens it in a new tab under the other account. [profile-copy](/reference/commands#cctabs-profile-copy).
+When one account runs out, move the session to another and pick it up right where it left off. cctabs copies the whole conversation, subagent history included, and opens it in a new tab under the other account. The other account then has the whole conversation, and if it belongs to an organization, its admins may be able to read it. [profile-copy](/reference/commands#cctabs-profile-copy).
 
 ## Restore after a restart
 
