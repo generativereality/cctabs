@@ -7,13 +7,14 @@ use cctabs_core::backends::env_get;
 
 use crate::cli::{Arg, Command, Ctx};
 use crate::commands::backends::pad_end;
+use crate::core::account_question::AccountAnswer;
 use crate::core::adapter::require_adapter;
 use crate::core::backends::{launch_env_for, list_backends, resolve_backend};
 use crate::core::codex::Engine;
 use crate::core::codex_sessions::read_codex_sessions;
 use crate::core::config::{apply_prefix, home_dir, load_config};
 use crate::core::config_dirs::{default_config_root, list_claude_config_dirs, resolve_path, ClaudeConfigDir, ConfigDirScope};
-use crate::core::open_session::{open_session, OpenSessionOptions};
+use crate::core::open_session::{open_session_reporting, OpenSessionOptions};
 use crate::core::session::{find_session_file_by_id, js_slice, locate_session_by_id, persist_session_title, pjoin, resolve_tab_session};
 use crate::core::session_copy::{
     archive_project_dir, execute_session_copy, plan_session_copy, project_dir_has_transcripts, remove_source_session, CopyReason,
@@ -62,6 +63,10 @@ struct TargetProfile {
 fn resolve_target_profile(to: &str) -> Result<TargetProfile, String> {
     if to.starts_with('/') || to.starts_with('~') {
         let config_root = expand_tilde(to);
+        // The default account: signed in by plain `claude`, nothing to set up or name.
+        if config_root == default_config_root() {
+            return Ok(TargetProfile { backend: None, config_root });
+        }
         log::warn(format!(
             "--to {to} is a bare config dir. It needs its own login there (`CLAUDE_CONFIG_DIR={to} claude auth login`); to name it as an account, run `cctabs account add <name> --config-dir {to}`."
         ));
@@ -280,6 +285,10 @@ fn run(ctx: &Ctx) -> anyhow::Result<()> {
         CopyReason::RecordedCwd => {}
     }
     log::log(format!("  new tab name: {new_name}"));
+    // Said before anything is copied: it is what Claude Code asks about when the copy opens, and `--to` answers it.
+    log::warn(
+        "The whole conversation goes to that account, with the files Claude read in it. If the account belongs to an organization, its admins may be able to read it.",
+    );
 
     // --- liveness / move safety ------------------------------------------
     // A `mv` inside one filesystem is a rename: the inode is unchanged, so a running claude's open descriptor follows
@@ -401,20 +410,40 @@ fn run(ctx: &Ctx) -> anyhow::Result<()> {
         return Ok(());
     }
 
-    let launch = launch_env_for(target.backend.as_deref(), Some(&target.config_root));
+    // The default account runs WITHOUT CLAUDE_CONFIG_DIR: set to `~/.claude`, Claude Code looks for its settings file
+    // inside that folder instead of `~/.claude.json` and starts as if it had never been set up.
+    let config_dir = Some(target.config_root.as_str()).filter(|r| *r != default_config_root());
+    let launch = launch_env_for(target.backend.as_deref(), config_dir);
     adapter.close_socket();
-    let new_tab_id = open_session(&OpenSessionOptions {
+    let opened = open_session_reporting(&OpenSessionOptions {
         tab_name: new_name.clone(),
         dir: plan.target.dir.clone(),
         claude_cmd: format!("claude --resume {session_id} --name {}", serde_json::to_string(&new_name)?),
         env_vars: launch.env,
         model_override: launch.model,
         after_active: true,
+        // The user named the account with --to, which is what Claude Code asks about.
+        continue_in_other_account: true,
         ..Default::default()
     })?;
+
+    if matches!(opened.account, AccountAnswer::Continued | AccountAnswer::ContinuedUnnamed) {
+        log::info("Claude Code asked whether to continue this conversation in the other account. Answered: copy and continue, as --to asked.");
+        // Claude continued in a session of its own, so the file copied above is now an older duplicate. Under the same
+        // name a later `resume` or `restore` could pick it. Renamed, not removed: after --move it is the only full
+        // copy of the conversation as it was.
+        let old = format!("{new_name} (before the move)");
+        if let Err(e) = persist_session_title(&plan.target_jsonl, &session_id, &old) {
+            log::warn(format!("Could not rename the copied file to \"{old}\": {e}. It has the same name as the live session."));
+        }
+    }
+    if opened.account == AccountAnswer::Waiting {
+        log::warn(format!("Tab \"{new_name}\" [{}] is open but NOT ready: it waits on the question above.", js_slice(&opened.tab_id, 8)));
+        std::process::exit(2);
+    }
     log::success(format!(
         "Tab \"{new_name}\" [{}] → claude --resume {}… at {}{}",
-        js_slice(&new_tab_id, 8),
+        js_slice(&opened.tab_id, 8),
         js_slice(&session_id, 8),
         plan.target.dir,
         target.backend.as_ref().map(|b| format!(" [backend: {b}]")).unwrap_or_default()
