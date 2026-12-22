@@ -98,7 +98,7 @@ fn check_terminal(terminal: KnownTerminal, note: Option<&str>) -> CheckResult {
         CheckStatus::Fail,
         Some(if terminal == KnownTerminal::Unknown { "unrecognised".into() } else { terminal.as_str().into() }),
         Some(
-            "cctabs supports Tabby, Orca and Herdr. Switch to one, or set CCTABS_TERMINAL=tabby|orca|herdr (e.g. over SSH) if one is running on this host."
+            "cctabs supports Tabby, Orca and Herdr TUI (the `herdr` command, not the Herdr app). Switch to one, or set CCTABS_TERMINAL=tabby|orca|herdr (e.g. over SSH) if one is running on this host."
                 .into(),
         ),
     )
@@ -131,7 +131,7 @@ fn check_herdr_server() -> CheckResult {
     let name = "Herdr server";
     let v = spawn(&herdr_bin(&|k| std::env::var(k).ok()), &["--version"], Some(10_000));
     if v.error.is_some() {
-        return CheckResult::new(name, CheckStatus::Fail, Some("`herdr` is not on PATH".into()), Some("Install it from https://herdr.dev, or point CCTABS_HERDR_BIN at it.".into()));
+        return CheckResult::new(name, CheckStatus::Fail, Some("`herdr` is not on PATH".into()), Some("Install Herdr TUI from https://herdr.dev/tui (the Herdr app is a separate program cctabs does not drive), or point CCTABS_HERDR_BIN at it.".into()));
     }
     let trimmed = v.stdout.trim();
     let version = match trimmed.strip_prefix("herdr") {

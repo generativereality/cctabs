@@ -8,8 +8,8 @@ description: Install cctabs as a Claude Code plugin or as a single program on it
 ## Prerequisites
 
 - **A terminal cctabs supports.** [Orca](https://onorca.dev) and
-  [Herdr](https://herdr.dev) need nothing extra: cctabs drives them through their
-  own CLIs. The rest of this page uses Tabby, which needs a companion plugin.
+  [Herdr TUI](https://herdr.dev/tui) (the `herdr` command, not the Herdr app) need
+  nothing extra: cctabs drives them through their own CLIs. The rest of this page uses Tabby, which needs a companion plugin.
 - **[Tabby](https://tabby.sh)** with the
   [`tabby-cctabs`](https://www.npmjs.com/package/tabby-cctabs) plugin installed.
   It stays responsive with many open tabs and is fast on tab creation and

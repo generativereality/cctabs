@@ -17,6 +17,8 @@ pub enum KnownTerminal {
     Tabby,
     Orca,
     Herdr,
+    /// The new Herdr desktop app (herdr-core, `hc`): recognised so the error can name it, not driven.
+    HerdrApp,
     Iterm2,
     Ghostty,
     Warp,
@@ -28,11 +30,12 @@ pub enum KnownTerminal {
     Unknown,
 }
 
-const ALL_TERMINALS: [KnownTerminal; 13] = [
+const ALL_TERMINALS: [KnownTerminal; 14] = [
     KnownTerminal::Wave,
     KnownTerminal::Tabby,
     KnownTerminal::Orca,
     KnownTerminal::Herdr,
+    KnownTerminal::HerdrApp,
     KnownTerminal::Iterm2,
     KnownTerminal::Ghostty,
     KnownTerminal::Warp,
@@ -52,6 +55,7 @@ impl KnownTerminal {
             KnownTerminal::Tabby => "tabby",
             KnownTerminal::Orca => "orca",
             KnownTerminal::Herdr => "herdr",
+            KnownTerminal::HerdrApp => "herdr-app",
             KnownTerminal::Iterm2 => "iterm2",
             KnownTerminal::Ghostty => "ghostty",
             KnownTerminal::Warp => "warp",
@@ -74,7 +78,8 @@ impl KnownTerminal {
             KnownTerminal::Wave => "Wave Terminal",
             KnownTerminal::Tabby => "Tabby",
             KnownTerminal::Orca => "Orca",
-            KnownTerminal::Herdr => "Herdr",
+            KnownTerminal::Herdr => "Herdr TUI",
+            KnownTerminal::HerdrApp => "Herdr app",
             KnownTerminal::Iterm2 => "iTerm2",
             KnownTerminal::Ghostty => "Ghostty",
             KnownTerminal::Warp => "Warp",
@@ -127,6 +132,12 @@ pub fn detect_terminal() -> KnownTerminal {
     // the terminal we are in wins over variables leaked from one we were launched from.
     if prog == "Orca" {
         return KnownTerminal::Orca;
+    }
+    // The new Herdr app is a separate program from Herdr TUI: its terminals live in herdr-core (`hc`), which presents
+    // itself as Ghostty and exports HC_TERMINAL_ID. The `herdr` command cctabs drives sees none of them, so it is named
+    // rather than reported as Ghostty. Ahead of HERDR_ENV, which leaks in when the core was started from a TUI pane.
+    if prog == "ghostty" && env_set("HC_TERMINAL_ID") {
+        return KnownTerminal::HerdrApp;
     }
     // A program in a Herdr pane that reset TERM_PROGRAM still has HERDR_ENV.
     if env("HERDR_ENV").as_deref() == Some("1") {
@@ -221,19 +232,33 @@ pub(crate) fn js_truthy(v: &serde_json::Value) -> bool {
 }
 
 pub fn print_unsupported_terminal_error(terminal: KnownTerminal) {
+    eprintln!("{}", unsupported_terminal_lines(terminal).join("\n"));
+}
+
+fn unsupported_terminal_lines(terminal: KnownTerminal) -> Vec<String> {
     let name = terminal.display_name();
     let repo = "https://github.com/generativereality/cctabs";
 
-    let lines: Vec<String> = vec![
+    let mut lines: Vec<String> = vec![
         String::new(),
-        "  cctabs requires Tabby, Orca or Herdr.".into(),
+        "  cctabs requires Tabby, Orca or Herdr TUI.".into(),
         format!("  You appear to be running in: {name}"),
         String::new(),
+    ];
+    if terminal == KnownTerminal::HerdrApp {
+        lines.extend([
+            "  cctabs works in Herdr TUI (the `herdr` command), not in the Herdr app yet.".into(),
+            "  They are two programs and don't share agents, so cctabs can't see the app's tabs.".into(),
+            String::new(),
+        ]);
+    }
+    lines.extend([
         "  Option 1 — Switch to a supported terminal:".into(),
         "    Tabby: brew install --cask tabby".into(),
         "           cctabs install-tabby-plugin   # run this from inside a Tabby tab".into(),
         "    Orca:  https://onorca.dev — nothing to install on the cctabs side".into(),
-        "    Herdr: https://herdr.dev — runs inside the terminal you have; nothing to install on the cctabs side".into(),
+        "    Herdr TUI: https://herdr.dev/tui — runs inside the terminal you have; nothing to install on the cctabs side".into(),
+        "               (the `herdr` command, not the Herdr app)".into(),
         "    https://cctabs.com/guide/getting-started".into(),
         String::new(),
         format!("  Option 2 — Add {name} support (one adapter file, PRs welcome):"),
@@ -241,13 +266,12 @@ pub fn print_unsupported_terminal_error(terminal: KnownTerminal) {
         "    cd cctabs".into(),
         format!("    claude   # ask Claude to implement the {name} adapter"),
         String::new(),
-        "    Claude will find src/core/tabby.ts, use it as the reference".into(),
-        format!("    implementation, create src/core/{},", adapter_file_name(terminal)),
+        "    Claude will find crates/cctabs/src/core/herdr.rs, use it as the reference".into(),
+        format!("    implementation, create crates/cctabs/src/core/{},", adapter_file_name(terminal)),
         "    wire it up, and open a PR — all in one session.".into(),
         String::new(),
-    ];
-
-    eprintln!("{}", lines.join("\n"));
+    ]);
+    lines
 }
 
 /// Wave gets its own message rather than falling into the generic unsupported-terminal path: Wave *was* supported
@@ -280,9 +304,9 @@ pub fn print_wave_withdrawn_error() {
 
 fn adapter_file_name(terminal: KnownTerminal) -> String {
     if terminal == KnownTerminal::Unknown {
-        return "<terminal>.ts".into();
+        return "<terminal>.rs".into();
     }
-    format!("{}.ts", terminal.as_str())
+    format!("{}.rs", terminal.as_str().replace('-', "_"))
 }
 
 // ---- running a child process (spawnSync / execFile) ----
@@ -377,7 +401,8 @@ pub(crate) mod tests {
 
     // Env keys detect_terminal()/resolve_terminal() read. We snapshot + wipe them before each test so the host's real
     // terminal doesn't leak into assertions.
-    const ENV_KEYS: [&str; 12] = [
+    const ENV_KEYS: [&str; 13] = [
+        "HC_TERMINAL_ID",
         "HERDR_ENV",
         "HERDR_SESSION",
         "CCTABS_HERDR_BIN",
@@ -479,6 +504,35 @@ pub(crate) mod tests {
         let e = Env::clean();
         e.set("HERDR_ENV", "1");
         assert_eq!(detect_terminal(), KnownTerminal::Herdr);
+    }
+
+    #[test]
+    fn tells_the_herdr_app_from_ghostty_and_from_herdr_tui() {
+        let e = Env::clean();
+        e.set("TERM_PROGRAM", "ghostty");
+        assert_eq!(detect_terminal(), KnownTerminal::Ghostty);
+        // herdr-core's terminals say ghostty and carry their own address.
+        e.set("HC_TERMINAL_ID", "t3");
+        assert_eq!(detect_terminal(), KnownTerminal::HerdrApp);
+        e.set("HERDR_ENV", "1"); // leaked from the pane the core was started in
+        assert_eq!(detect_terminal(), KnownTerminal::HerdrApp);
+        // Herdr TUI, or Tabby, opened from one of the app's terminals is still itself.
+        e.set("TERM_PROGRAM", "herdr");
+        assert_eq!(detect_terminal(), KnownTerminal::Herdr);
+        e.set("TERM_PROGRAM", "Tabby");
+        assert_eq!(detect_terminal(), KnownTerminal::Tabby);
+    }
+
+    #[test]
+    fn unsupported_message_says_herdr_tui_and_explains_the_app() {
+        let app = unsupported_terminal_lines(KnownTerminal::HerdrApp).join("\n");
+        assert!(app.contains("https://herdr.dev/tui"));
+        assert!(app.contains("You appear to be running in: Herdr app"));
+        assert!(app.contains("not in the Herdr app yet"));
+        let other = unsupported_terminal_lines(KnownTerminal::Iterm2).join("\n");
+        assert!(other.contains("Tabby, Orca or Herdr TUI"));
+        assert!(!other.contains("don't share agents"));
+        assert!(other.contains("crates/cctabs/src/core/iterm2.rs"));
     }
 
     #[test]

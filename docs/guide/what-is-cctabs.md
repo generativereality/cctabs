@@ -47,8 +47,10 @@ open, read, and coordinate those tabs without you driving it.
 
 ## Terminal support
 
-cctabs supports Tabby (through a small companion plugin), Orca and Herdr (through
-the CLIs they ship). Each is a small
+cctabs supports Tabby (through a small companion plugin), Orca and
+[Herdr TUI](https://herdr.dev/tui) (through the CLIs they ship). The new
+[Herdr app](https://herdr.dev) is a separate program that shares no tabs with the
+TUI, and cctabs does not drive it. Each is a small
 [`TerminalAdapter`](https://github.com/generativereality/cctabs/blob/main/crates/cctabs/src/core/adapter.rs)
 implementation, so adding another terminal is a contained piece of work rather
 than a rewrite — if you want one supported, point Claude Code at
