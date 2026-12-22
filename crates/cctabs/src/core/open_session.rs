@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use anyhow::{anyhow, bail, Result};
 use regex::Regex;
 
+use crate::core::account_question::{account_question, settle_account_question, AccountAnswer};
 use crate::core::adapter::{require_adapter, OpenTabOpts, TerminalAdapter};
 use crate::core::colors::{apply_tab_color, supports_tab_color};
 use crate::core::config::{home_dir, load_config};
@@ -48,6 +49,18 @@ pub struct OpenSessionOptions {
     pub color: Option<Option<String>>,
     /// Keep the calling tab in front (see `open_tab_direct`'s `background`).
     pub background: bool,
+    /// Answer Claude's *This session belongs to another account* with *Copy to <account> and continue*. Only for a
+    /// caller whose user asked for exactly that copy (`profile-copy`); everywhere else the tab is left on the question
+    /// with a warning.
+    pub continue_in_other_account: bool,
+}
+
+/// What [`open_session_reporting`] opened.
+#[derive(Debug, Clone)]
+pub struct OpenedSession {
+    pub tab_id: String,
+    /// What became of Claude's question about a conversation from another account.
+    pub account: AccountAnswer,
 }
 
 fn real_sleep(ms: u64) {
@@ -544,7 +557,10 @@ pub fn confirm_resume_picker(adapter: &dyn TerminalAdapter, block_id: &str, deps
     // 65-tab restore left 10 tabs stranded on a dialog while reporting success.
     let dir = deps.dir.as_deref().filter(|d| !d.is_empty());
     let trusted = deps.trusted.unwrap_or_else(|| dir.is_some_and(|d| has_prior_sessions(d, &ConfigDirScope::All)));
-    clear_startup_dialogs(adapter, block_id, &StartupDialogOpts { sleep: Some(nap), trusted, dir: deps.dir.clone() })?;
+    if !clear_startup_dialogs(adapter, block_id, &StartupDialogOpts { sleep: Some(nap), trusted, dir: deps.dir.clone() })? {
+        // Left for the person, and said so: nothing below can appear until they answer.
+        return Ok(());
+    }
     let picker_visible = |n: usize| {
         let c = stripped(n);
         PICKER_SUMMARY.is_match(&c) && PICKER_FULL.is_match(&c)
@@ -561,10 +577,27 @@ pub fn confirm_resume_picker(adapter: &dyn TerminalAdapter, block_id: &str, deps
     // The picker renders before the session loads. Stay patient (~45s) for it to appear under heavy load, but bail
     // early once the session is demonstrably loaded without one — nothing to confirm on the picker in that case.
     let mut appeared = false;
+    let mut late_dialog = false;
     for _ in 0..45 {
         if picker_visible(30) {
             appeared = true;
             break;
+        }
+        // Claude's question about a conversation from another account: no picker and no input until it is answered,
+        // and answering it is not this function's job (see core/account_question.rs).
+        if account_question(&read_tab(adapter, block_id, 40)).is_some() {
+            return Ok(());
+        }
+        // The one look above can come before the dialog is drawn (measured on a loaded Mac: the tab then sat on the
+        // folder-trust dialog for the whole wait and was reported as open).
+        if !late_dialog {
+            let now = read_tab(adapter, block_id, 40);
+            if trust_dialog_visible(&now) || auto_mode_dialog_visible(&now) {
+                late_dialog = true;
+                if !clear_startup_dialogs(adapter, block_id, &StartupDialogOpts { sleep: Some(nap), trusted, dir: deps.dir.clone() })? {
+                    return Ok(());
+                }
+            }
         }
         if session_loaded(30) {
             break;
@@ -627,12 +660,18 @@ static SHELL_PROMPT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[$%>]\s*\z"
 
 /// Open a tab running Claude and return its tab id.
 pub fn open_session(opts: &OpenSessionOptions) -> Result<String> {
+    Ok(open_session_reporting(opts)?.tab_id)
+}
+
+/// [`open_session`], also reporting what became of Claude's question about another account.
+pub fn open_session_reporting(opts: &OpenSessionOptions) -> Result<OpenedSession> {
     let tab_name = opts.tab_name.as_str();
     let claude_cmd = opts.claude_cmd.as_str();
     let tail_delay_ms = opts.tail_delay_ms.unwrap_or(2000);
     // Resuming an existing session can pop the "Resume from summary / full session" picker, which blocks the tab
     // until answered — auto-advance it.
     let is_resume = RESUME_FLAG.is_match(claude_cmd);
+    let mut account = AccountAnswer::NotAsked;
     // `resolve(dir.replace(/^~/, homedir()))`: any leading `~`, as the TS has it.
     let dir = match opts.dir.strip_prefix('~') {
         Some(rest) => resolve_path(&format!("{}{rest}", home_dir().to_string_lossy())),
@@ -723,6 +762,8 @@ pub fn open_session(opts: &OpenSessionOptions) -> Result<String> {
             if is_resume {
                 confirm_resume_picker(adapter, &nb.block_id, &ResumePickerDeps { dir: Some(dir.clone()), ..Default::default() })?;
                 mark("resumePicker");
+                account = settle_account_question(adapter, &nb.block_id, tab_name, opts.continue_in_other_account)?;
+                mark("accountQuestion");
             }
 
             if let Some(f) = opts.initial_prompt_file.as_deref() {
@@ -730,7 +771,7 @@ pub fn open_session(opts: &OpenSessionOptions) -> Result<String> {
             }
 
             adapter.close_socket();
-            return Ok(nb.tab_id);
+            return Ok(OpenedSession { tab_id: nb.tab_id, account });
         }
     }
 
@@ -784,6 +825,8 @@ pub fn open_session(opts: &OpenSessionOptions) -> Result<String> {
     if is_resume {
         confirm_resume_picker(adapter, &block_id, &ResumePickerDeps { dir: Some(dir.clone()), ..Default::default() })?;
         mark("resumePicker");
+        account = settle_account_question(adapter, &block_id, tab_name, opts.continue_in_other_account)?;
+        mark("accountQuestion");
     }
 
     if let Some(f) = opts.initial_prompt_file.as_deref() {
@@ -799,7 +842,7 @@ pub fn open_session(opts: &OpenSessionOptions) -> Result<String> {
 
     adapter.close_socket();
 
-    Ok(tab_id)
+    Ok(OpenedSession { tab_id, account })
 }
 
 #[cfg(test)]

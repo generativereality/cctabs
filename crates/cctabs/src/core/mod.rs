@@ -2,6 +2,7 @@
 #![allow(dead_code)]
 
 pub mod account;
+pub mod account_question;
 pub mod adapter;
 pub mod backends;
 pub mod claude_procs;
