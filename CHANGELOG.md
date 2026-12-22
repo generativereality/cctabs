@@ -3,7 +3,7 @@
 All notable changes to **cctabs** are listed here. The user-facing version of this
 page lives at [cctabs.com/changelog](https://cctabs.com/changelog).
 
-## Unreleased
+## 0.10.4 — 2026-12-22
 
 - **`cctabs profile-copy` gets past Claude Code's question about another account.** Since Claude Code 2.1.339 a conversation opened on another account stops at *This session belongs to another account*, with *Exit* highlighted. The new tab sat there while cctabs reported it as open. Naming the account with `--to` is the answer to that question, so cctabs now picks *Copy to … and continue*, and the tab is ready for the next message. Before copying, it says that the whole conversation goes to that account and that an organization's admins may be able to read it.
 - **The moved session keeps its name.** Claude Code continues in a new session called *&lt;first prompt&gt; (Branch)*, which left the name on the older copy, where a later `restore` could pick it up. The new session now gets the name, and the copy from before the question is kept as *&lt;name&gt; (before the move)*.
