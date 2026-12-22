@@ -503,37 +503,191 @@ pub fn resolve_tab_session(cwd: &str, name: &str, scope: &ConfigDirScope) -> any
     Ok(best.map(|(s, _)| s))
 }
 
-/// Like [`find_sessions_by_name`], but searches every project directory in every Claude config dir. Each match
-/// carries the cwd recorded in the session (the directory to relaunch from) and where it was found. Used by
-/// `cctabs restore` so callers don't have to guess the right directory — or the right Claude account.
-pub fn find_sessions_by_name_globally(name: &str, scope: &ConfigDirScope) -> anyhow::Result<Vec<SessionMatch>> {
-    let mut matches = Vec::new();
+/// How much of a transcript is read at a time, from its end. Claude Code writes the title again as a session goes on,
+/// so the last one is almost always in the first read (measured over 3,900 transcripts, 114 of them named: never more
+/// than 37 KB from the end).
+const TAIL_READ_BYTES: usize = 256 * 1024;
+const TAIL_READ_MAX_BYTES: usize = 8 * 1024 * 1024;
 
-    for cfg in scope_to_dirs(scope) {
-        let projects_root = &cfg.projects_root;
-        if !exists(projects_root) {
-            continue;
+/// The last line of `file` that contains `needle` and that `accept` takes, reading backwards from the end and no
+/// further than needed. `accept` sees the lines newest first.
+fn rfind_line<T>(file: &mut fs::File, needle: &[u8], mut accept: impl FnMut(&str) -> Option<T>) -> std::io::Result<Option<T>> {
+    use memchr::{memchr, memmem, memrchr};
+    let finder = memmem::FinderRev::new(needle);
+    let mut start = file.seek(SeekFrom::End(0))?;
+    let mut chunk = TAIL_READ_BYTES;
+    // The beginning-less line at the front of what was read, completed by the next read.
+    let mut partial: Vec<u8> = Vec::new();
+    while start > 0 {
+        let n = (chunk as u64).min(start) as usize;
+        start -= n as u64;
+        file.seek(SeekFrom::Start(start))?;
+        let mut buf = vec![0u8; n];
+        file.read_exact(&mut buf)?;
+        buf.append(&mut partial);
+        let lines_from = if start == 0 {
+            0
+        } else {
+            match memchr(b'\n', &buf) {
+                Some(i) => i + 1,
+                None => buf.len(),
+            }
+        };
+        let lines = &buf[lines_from..];
+        let mut end = lines.len();
+        while let Some(hit) = finder.rfind(&lines[..end]) {
+            let from = memrchr(b'\n', &lines[..hit]).map_or(0, |i| i + 1);
+            let to = memchr(b'\n', &lines[hit..]).map_or(lines.len(), |i| hit + i);
+            if let Some(found) = accept(&String::from_utf8_lossy(&lines[from..to])) {
+                return Ok(Some(found));
+            }
+            end = from;
         }
-        let origin = origin_of(&cfg);
+        buf.truncate(lines_from);
+        partial = buf;
+        chunk = (chunk * 2).min(TAIL_READ_MAX_BYTES);
+    }
+    Ok(None)
+}
 
-        for slug in read_dir_names(projects_root)? {
-            let project_dir = pjoin(projects_root, &slug);
-            match is_dir(&project_dir) {
-                Ok(true) => {}
-                _ => continue,
-            }
-            for hit in scan_project_dir_for_name(&project_dir, name, &origin)? {
-                // Without a resumable cwd there is nowhere to relaunch this session.
-                if hit.cwd.is_empty() {
-                    continue;
-                }
-                matches.push(hit);
-            }
+/// A transcript's *current* title: the last `customTitle` in it (a session can be renamed). `None` when it has none.
+fn last_title(path: &str) -> Option<String> {
+    let mut file = fs::File::open(path).ok()?;
+    let title = rfind_line(&mut file, b"\"customTitle\"", |line| {
+        serde_json::from_str::<Value>(line).ok()?.get("customTitle").cloned()
+    });
+    title.ok()??.as_str().map(String::from)
+}
+
+/// [`has_conversation_text`], stopping at the first message instead of reading the whole file.
+fn has_conversation(path: &str) -> bool {
+    use std::io::BufRead;
+    let Ok(file) = fs::File::open(path) else { return false };
+    let mut lines = std::io::BufReader::new(file);
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        match lines.read_until(b'\n', &mut line) {
+            Ok(0) | Err(_) => return false,
+            Ok(_) if has_conversation_text(&String::from_utf8_lossy(&line)) => return true,
+            Ok(_) => {}
         }
     }
+}
 
-    newest_first(&mut matches);
-    Ok(matches)
+struct TranscriptFile {
+    path: String,
+    /// The project folder it is filed under: only a recorded cwd with this slug can be resumed from.
+    slug: String,
+    id: String,
+    mtime: f64,
+    origin: SessionOrigin,
+}
+
+/// Finds sessions by name across every project directory in every Claude config dir, for `cctabs restore`, whose
+/// callers cannot say which directory (or which Claude account) a tab belonged to.
+///
+/// Transcripts are looked at newest first and only until the name turns up, and what was read is kept for the next
+/// name. The history is therefore read at most once per restore, and usually only its recent end. It used to be read
+/// and parsed in full for every single tab: minutes, on a 10 GB history.
+pub struct NamedSessionSearch {
+    /// Every transcript, newest first.
+    files: Vec<TranscriptFile>,
+    /// The titles of the first `titles.len()` files.
+    titles: Vec<Option<String>>,
+    last_note: std::time::Instant,
+}
+
+impl NamedSessionSearch {
+    /// Transcripts read together before looking whether the name has turned up.
+    const BATCH: usize = 128;
+    const MAX_THREADS: usize = 8;
+    const NOTE_EVERY: std::time::Duration = std::time::Duration::from_secs(5);
+
+    pub fn new(scope: &ConfigDirScope) -> anyhow::Result<Self> {
+        let mut files = Vec::new();
+        for cfg in scope_to_dirs(scope) {
+            if !exists(&cfg.projects_root) {
+                continue;
+            }
+            let origin = origin_of(&cfg);
+            for slug in read_dir_names(&cfg.projects_root)? {
+                let project_dir = pjoin(&cfg.projects_root, &slug);
+                if !matches!(is_dir(&project_dir), Ok(true)) {
+                    continue;
+                }
+                for f in read_dir_names(&project_dir)? {
+                    if !is_jsonl(&f) {
+                        continue;
+                    }
+                    let path = pjoin(&project_dir, &f);
+                    let Ok(meta) = fs::metadata(&path) else { continue };
+                    files.push(TranscriptFile { path, slug: slug.clone(), id: jsonl_stem(&f), mtime: mtime_ms(&meta), origin: origin.clone() });
+                }
+            }
+        }
+        // Newest first, across config dirs too.
+        files.sort_by(|a, b| b.mtime.partial_cmp(&a.mtime).unwrap_or(std::cmp::Ordering::Equal));
+        Ok(Self { files, titles: Vec::new(), last_note: std::time::Instant::now() })
+    }
+
+    /// The newest session whose current title is `name`, that holds a conversation and records a directory it can be
+    /// resumed from.
+    pub fn find(&mut self, name: &str) -> Option<TabSession> {
+        for i in 0..self.files.len() {
+            if i == self.titles.len() {
+                self.read_more();
+            }
+            if self.titles[i].as_deref() != Some(name) {
+                continue;
+            }
+            let f = &self.files[i];
+            // A metadata-only trailer carries a title but can't be resumed.
+            if !has_conversation(&f.path) {
+                continue;
+            }
+            if let Some(dir) = self.resumable_cwd(f) {
+                return Some(TabSession { id: f.id.clone(), dir, origin: f.origin.clone() });
+            }
+        }
+        None
+    }
+
+    /// The last recorded cwd that belongs to the folder the transcript is filed under. A cwd can also change because
+    /// the agent ran `cd <subdir>`, while the transcript stays put; resuming there fails with "No conversation found".
+    fn resumable_cwd(&self, f: &TranscriptFile) -> Option<String> {
+        let mut file = fs::File::open(&f.path).ok()?;
+        rfind_line(&mut file, b"\"cwd\"", |line| {
+            let entry = serde_json::from_str::<Value>(line).ok()?;
+            let cwd = entry.get("cwd")?.as_str()?;
+            (path_to_project_slug(cwd) == f.slug).then(|| cwd.to_string())
+        })
+        .ok()?
+    }
+
+    /// Read the titles of the next batch of files, several at a time.
+    fn read_more(&mut self) {
+        if self.last_note.elapsed() >= Self::NOTE_EVERY {
+            crate::log::info(format!("Still looking: {} of {} transcripts read…", self.titles.len(), self.files.len()));
+            self.last_note = std::time::Instant::now();
+        }
+        let from = self.titles.len();
+        let batch = &self.files[from..(from + Self::BATCH).min(self.files.len())];
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(Self::MAX_THREADS);
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let titles = Mutex::new(vec![None; batch.len()]);
+        std::thread::scope(|s| {
+            for _ in 0..threads {
+                s.spawn(|| loop {
+                    let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let Some(f) = batch.get(i) else { return };
+                    let title = last_title(&f.path);
+                    titles.lock().unwrap_or_else(|e| e.into_inner())[i] = title;
+                });
+            }
+        });
+        self.titles.extend(titles.into_inner().unwrap_or_else(|e| e.into_inner()));
+    }
 }
 
 /// Locate the on-disk .jsonl for a session id. `dirs` are the directories whose project slugs to check, in priority
@@ -983,16 +1137,78 @@ mod tests {
         assert_eq!(r.dir, f.repo);
     }
 
-    // --- findSessionsByNameGlobally ---
+    // --- NamedSessionSearch: by name, across every project ---
+
+    fn find_globally(name: &str, scope: &ConfigDirScope) -> Option<TabSession> {
+        NamedSessionSearch::new(scope).unwrap().find(name)
+    }
+
+    #[test]
+    fn reads_the_history_newest_first_once_and_no_further_than_needed() {
+        let f = fx();
+        let n = NamedSessionSearch::BATCH * 2 + 10;
+        for i in 0..n {
+            write_session(&f.projects_root, &f.repo, &format!("s{i}"), &format!("tab{i}"), &f.repo, 1000 + i as u64);
+        }
+        let mut search = NamedSessionSearch::new(&p(&f.projects_root)).unwrap();
+        assert_eq!(search.find(&format!("tab{}", n - 1)).unwrap().id, format!("s{}", n - 1));
+        assert_eq!(search.titles.len(), NamedSessionSearch::BATCH);
+        // A name nobody has reads the rest, and the oldest one is then found in what was read.
+        assert_eq!(search.find("nobody"), None);
+        assert_eq!(search.titles.len(), n);
+        // Proof that nothing is read twice: the transcripts are changed under it.
+        for i in 0..n {
+            write_session(&f.projects_root, &f.repo, &format!("s{i}"), "renamed", &f.repo, 1000);
+        }
+        assert_eq!(search.find("tab0").unwrap().id, "s0");
+    }
+
+    #[test]
+    fn a_newer_trailer_or_an_old_name_does_not_answer_for_a_session() {
+        let f = fx();
+        write_session(&f.projects_root, &f.repo, "real", "api", &f.repo, 1000);
+        write_session(&f.projects_root, &f.repo, "renamed", "api", &f.repo, 2000);
+        let dir = pjoin(&f.projects_root, &path_to_project_slug(&f.repo));
+        let file = pjoin(&dir, "renamed.jsonl");
+        persist_session_title(&file, "renamed", "docs").unwrap();
+        set_mtime(&file, 2000);
+        let trailer = pjoin(&dir, "trailer.jsonl");
+        fs::write(&trailer, "{\"type\":\"custom-title\",\"customTitle\":\"api\",\"sessionId\":\"trailer\"}\n").unwrap();
+        set_mtime(&trailer, 3000);
+        assert_eq!(find_globally("api", &p(&f.projects_root)).unwrap().id, "real");
+        assert_eq!(find_globally("docs", &p(&f.projects_root)).unwrap().id, "renamed");
+    }
+
+    #[test]
+    fn finds_a_title_and_a_cwd_far_from_the_end_across_read_boundaries() {
+        let f = fx();
+        let dir = pjoin(&f.projects_root, &path_to_project_slug(&f.repo));
+        fs::create_dir_all(&dir).unwrap();
+        let head = [
+            json!({ "type": "custom-title", "customTitle": "old" }).to_string(),
+            json!({ "type": "custom-title", "customTitle": "far é" }).to_string(),
+            json!({ "type": "user", "cwd": f.repo, "message": { "role": "user", "content": "hello" } }).to_string(),
+        ]
+        .join("\n");
+        // One line longer than a read, then the marker quoted inside a message and nested below the top level: neither
+        // is a title.
+        let long = json!({ "type": "assistant", "text": "x".repeat(TAIL_READ_BYTES * 3) }).to_string();
+        let quoted = json!({ "type": "assistant", "text": "{\"customTitle\":\"quoted\"}", "r": { "customTitle": "nested", "cwd": "/n" } }).to_string();
+        for pad in [0, 1, 7, TAIL_READ_BYTES - 40, TAIL_READ_BYTES] {
+            let file = pjoin(&dir, "far.jsonl");
+            fs::write(&file, format!("{head}\n{long}\n{quoted}\n{}", " ".repeat(pad))).unwrap();
+            let hit = find_globally("far é", &p(&f.projects_root)).unwrap_or_else(|| panic!("pad {pad}"));
+            assert_eq!((hit.id.as_str(), &hit.dir), ("far", &f.repo));
+            assert_eq!(find_globally("nested", &p(&f.projects_root)), None);
+        }
+    }
 
     #[test]
     fn globally_resolves_to_the_last_recorded_cwd() {
         let f = fx();
         let wt = wt_of(&f.repo, "synced-docs");
         write_session_with_cwd_change(&f.projects_root, &f.repo, "44444444-4444-4444-4444-444444444444", "synced-docs", &wt, &f.repo, 1000);
-        let matches = find_sessions_by_name_globally("synced-docs", &p(&f.projects_root)).unwrap();
-        assert_eq!(matches.len(), 1);
-        assert_eq!(matches[0].cwd, f.repo);
+        assert_eq!(find_globally("synced-docs", &p(&f.projects_root)).unwrap().dir, f.repo);
     }
 
     #[test]
@@ -1000,9 +1216,7 @@ mod tests {
         let f = fx();
         let subdir = pjoin(&f.repo, "website-clerkai");
         write_session_with_cwd_change(&f.projects_root, &f.repo, "66666666-6666-6666-6666-666666666666", "rt", &f.repo, &subdir, 1000);
-        let matches = find_sessions_by_name_globally("rt", &p(&f.projects_root)).unwrap();
-        assert_eq!(matches.len(), 1);
-        assert_eq!(matches[0].cwd, f.repo);
+        assert_eq!(find_globally("rt", &p(&f.projects_root)).unwrap().dir, f.repo);
     }
 
     // --- rename persistence ---
@@ -1053,9 +1267,8 @@ mod tests {
         let last: Value = serde_json::from_str(text.trim_end().split('\n').last().unwrap()).unwrap();
         assert_eq!(last, json!({ "type": "custom-title", "customTitle": "new-name", "sessionId": id }));
 
-        let by_new = find_sessions_by_name_globally("new-name", &scope).unwrap();
-        assert!(by_new.iter().any(|m| m.id == id));
-        assert!(find_sessions_by_name_globally("old-name", &scope).unwrap().is_empty());
+        assert_eq!(find_globally("new-name", &scope).unwrap().id, id);
+        assert!(find_globally("old-name", &scope).is_none());
     }
 
     // --- discovery across Claude config dirs ---
@@ -1103,9 +1316,8 @@ mod tests {
     fn finds_a_session_that_exists_only_in_a_non_default_config_dir() {
         let m = multi();
         write_session(&m.in_alt(), &m.repo, "c1ae54cf-728b-40e5-a4a1-c34ac017968b", "work-login", &m.repo, 1000);
-        assert!(find_sessions_by_name_globally("work-login", &p(&m.in_default())).unwrap().is_empty());
-        let global = find_sessions_by_name_globally("work-login", &m.scope()).unwrap();
-        assert_eq!(global.iter().map(|x| x.id.as_str()).collect::<Vec<_>>(), vec!["c1ae54cf-728b-40e5-a4a1-c34ac017968b"]);
+        assert_eq!(find_globally("work-login", &p(&m.in_default())), None);
+        assert_eq!(find_globally("work-login", &m.scope()).unwrap().id, "c1ae54cf-728b-40e5-a4a1-c34ac017968b");
         assert_eq!(find_sessions_by_name(&m.repo, "work-login", &m.scope()).unwrap().len(), 1);
         assert_eq!(
             resolve_tab_session(&m.repo, "work-login", &m.scope()).unwrap().unwrap().id,
@@ -1118,7 +1330,7 @@ mod tests {
         let m = multi();
         write_session(&m.in_alt(), &m.repo, "aaaaaaaa-0000-0000-0000-000000000001", "work", &m.repo, 1000);
         let origins = [
-            find_sessions_by_name_globally("work", &m.scope()).unwrap()[0].origin.clone(),
+            find_globally("work", &m.scope()).unwrap().origin,
             find_sessions_by_name(&m.repo, "work", &m.scope()).unwrap()[0].origin.clone(),
             resolve_tab_session(&m.repo, "work", &m.scope()).unwrap().unwrap().origin,
         ];
@@ -1132,7 +1344,7 @@ mod tests {
     fn gives_default_config_dir_sessions_no_backend_and_no_config_dir() {
         let m = multi();
         write_session(&m.in_default(), &m.repo, "bbbbbbbb-0000-0000-0000-000000000002", "plain", &m.repo, 1000);
-        let hit = &find_sessions_by_name_globally("plain", &m.as_default()).unwrap()[0];
+        let hit = find_globally("plain", &m.as_default()).unwrap();
         assert!(hit.origin.backend.is_none());
         assert!(hit.origin.config_dir.is_none());
     }
@@ -1142,12 +1354,9 @@ mod tests {
         let m = multi();
         write_session(&m.in_default(), &m.repo, "dddddddd-0000-0000-0000-000000000003", "shared", &m.repo, 1000);
         write_session(&m.in_alt(), &m.repo, "eeeeeeee-0000-0000-0000-000000000004", "shared", &m.repo, 9000);
-        let all = find_sessions_by_name_globally("shared", &m.scope()).unwrap();
-        assert_eq!(
-            all.iter().map(|x| x.id.as_str()).collect::<Vec<_>>(),
-            vec!["eeeeeeee-0000-0000-0000-000000000004", "dddddddd-0000-0000-0000-000000000003"]
-        );
-        assert_eq!(all[0].origin.backend.as_deref(), Some("work"));
+        let hit = find_globally("shared", &m.scope()).unwrap();
+        assert_eq!(hit.id, "eeeeeeee-0000-0000-0000-000000000004");
+        assert_eq!(hit.origin.backend.as_deref(), Some("work"));
         assert_eq!(
             resolve_tab_session(&m.repo, "shared", &m.scope()).unwrap().unwrap().id,
             "eeeeeeee-0000-0000-0000-000000000004"
