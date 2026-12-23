@@ -1462,7 +1462,10 @@ fn execute_plan(
             outcomes[i] = done.outcome;
         };
 
-        if spawn_waits_for_pty {
+        // Tabs opened all at once land in the bar in whatever order the terminal took them. That is fine only where
+        // the bar can be put in order afterwards.
+        let can_reorder = adapter.implements(AdapterMethod::ReorderTabs);
+        if spawn_waits_for_pty && can_reorder {
             // The backend serialises creates and doesn't answer until each tab's process is running, so firing them
             // all at once is safe and much faster.
             let spawn_one = &spawn_one;
@@ -1477,12 +1480,13 @@ fn execute_plan(
             // Create one at a time. On the direct-spawn path a new tab needs to stay active long enough to attach its
             // frontend and fork its PTY before the next one steals activation (see SPAWN_SETTLE_MS). The osascript
             // path must be serial regardless — concurrent Cmd+T keystrokes would land in the wrong tab — and
-            // self-paces via wait_for_new_block, so it needs no gap.
+            // self-paces via wait_for_new_block, so it needs no gap. Nor does a backend that answers only once the
+            // tab's process runs (Orca, Herdr): it comes here for the order alone.
             let uses_direct_spawn = adapter.implements(AdapterMethod::OpenTabDirect);
             for &i in &to_spawn {
                 let d = spawn_one(&plan[i]);
                 apply(i, d);
-                if uses_direct_spawn {
+                if uses_direct_spawn && !spawn_waits_for_pty {
                     sleep(SPAWN_SETTLE_MS);
                 }
             }
@@ -2676,6 +2680,8 @@ mod tests {
     struct FakeBarAdapter<'a> {
         bar: &'a FakeBar,
         current: String,
+        /// False for a terminal whose CLI cannot reorder tabs (Orca, Herdr).
+        reorders: bool,
     }
 
     impl TerminalAdapter for FakeBarAdapter<'_> {
@@ -2721,7 +2727,7 @@ mod tests {
             Ok(serde_json::Value::Null)
         }
         fn implements(&self, m: AdapterMethod) -> bool {
-            matches!(m, AdapterMethod::ReorderTabs | AdapterMethod::BackendCapabilities)
+            m == AdapterMethod::BackendCapabilities || (m == AdapterMethod::ReorderTabs && self.reorders)
         }
         fn backend_capabilities(&self) -> Option<Vec<String>> {
             Some(vec!["spawn-waits-for-pty".into()])
@@ -2786,7 +2792,7 @@ mod tests {
         // batch came back at the very front.
         let term = FakeBar::new(&["coord"]);
         let spawn = |o: &OpenSessionOptions| -> Result<String> { Ok(term.add(&o.tab_name)) };
-        let adapter = || FakeBarAdapter { bar: &term, current: "coord".into() };
+        let adapter = || FakeBarAdapter { bar: &term, current: "coord".into(), reorders: true };
 
         run_restore_with(&order_req(&dir, &["a1", "a2"], true), &adapter(), &spawn).unwrap();
         assert_eq!(term.bar(), vec!["coord"]); // a dry run creates nothing
@@ -2799,6 +2805,27 @@ mod tests {
     }
 
     #[test]
+    fn opens_tabs_in_manifest_order_where_the_bar_cannot_be_reordered() {
+        isolate_state();
+        no_waits();
+        let (_g, dir) = tmp("cctabs-order-");
+        let term = FakeBar::new(&["coord"]);
+        // The first tab is the slowest to open, so opened all at once they would land in reverse.
+        let spawn = |o: &OpenSessionOptions| -> Result<String> {
+            let ms = match o.tab_name.as_str() {
+                "n1" => 120,
+                "n2" => 60,
+                _ => 0,
+            };
+            std::thread::sleep(Duration::from_millis(ms));
+            Ok(term.add(&o.tab_name))
+        };
+        let adapter = FakeBarAdapter { bar: &term, current: "coord".into(), reorders: false };
+        run_restore_with(&order_req(&dir, &["n1", "n2", "n3"], false), &adapter, &spawn).unwrap();
+        assert_eq!(term.bar(), vec!["coord", "n1", "n2", "n3"]);
+    }
+
+    #[test]
     fn does_not_move_tabs_the_restore_did_not_create() {
         isolate_state();
         no_waits();
@@ -2806,7 +2833,7 @@ mod tests {
         let term = FakeBar::new(&["x", "coord", "y"]);
         let spawn = |o: &OpenSessionOptions| -> Result<String> { Ok(term.add(&o.tab_name)) };
         // 'y' already exists and is running; 'n' is new.
-        run_restore_with(&order_req(&dir, &["n", "y"], false), &FakeBarAdapter { bar: &term, current: "coord".into() }, &spawn).unwrap();
+        run_restore_with(&order_req(&dir, &["n", "y"], false), &FakeBarAdapter { bar: &term, current: "coord".into(), reorders: true }, &spawn).unwrap();
         assert_eq!(term.bar(), vec!["x", "coord", "y", "n"]);
     }
 
