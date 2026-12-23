@@ -62,7 +62,7 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', openTable))
         <div class="hero">
           <div id="get-started-in-60-seconds">
             <HomeHeadline />
-            <p class="lede">So it can message them and hand out work. Your terminal and your tabs stay as they are, with no tmux and no dashboard. Works in Tabby, Orca and Herdr TUI.</p>
+            <p class="lede">So it can message them and hand out work. Your terminal and your tabs stay as they are, with no tmux and no dashboard. Works in Tabby, Orca, Herdr TUI and the Herdr app.</p>
             <div class="term install"><span class="p">❯</span><code class="typed">{{ INSTALL }}</code><button type="button" class="copy" aria-live="polite" @click="copy">{{ copied ? 'copied' : 'copy' }}</button></div>
             <p class="say">Inside Claude Code, after <code>/plugin marketplace add generativereality/plugins</code>. Or the program on its own: <code>curl -fsSL https://raw.githubusercontent.com/generativereality/cctabs/main/install.sh | bash</code>. <a href="/guide/getting-started">Getting started</a></p>
           </div>
@@ -81,7 +81,7 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', openTable))
           <div class="facts">
             <div><h3>Your tabs, not a dashboard</h3><p>Each session is an ordinary tab in your terminal. Keybindings, scrolling and copy-paste work as they always do.</p></div>
             <div><h3>Claude hands out the work</h3><p>It opens tabs by name, reads any tab without switching to it, and sends it a prompt. The send checks the message arrived.</p></div>
-            <div><h3>Nothing runs between commands</h3><p>One native program of a few megabytes. It starts in about 10 ms, does its job and exits.</p></div>
+            <div><h3>Nothing runs between commands</h3><p>One native program of a few megabytes. It starts in about 10 ms, does its job and exits. Only in the Herdr app does a 6 MB helper stay beside each tab, to bring it back after a restart.</p></div>
           </div>
           <div class="term multi" tabindex="0" role="group" aria-label="Example commands">
             <div v-for="[cmd, why] in COMMANDS" :key="cmd"><span class="p">❯</span>{{ ` ${why ? cmd.padEnd(37) : cmd}` }}<span v-if="why" class="c">{{ `# ${why}` }}</span></div>
@@ -102,7 +102,7 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', openTable))
             <div><h3>Any account, any backend, per tab</h3><p>Tabs a session spawns stay on its account, and resume finds each session under the account it belongs to. When one account runs out of quota, move the session to another account and pick it up there.</p></div>
             <div><h3>Claude drives the tabs</h3><p>One plugin install gives Claude Code the CLI and a skill to use it. Claude checks what is already running, opens new tabs, starts sessions in them, reads their output and sends them work.</p></div>
             <div><h3>Claude Code and Codex CLI</h3><p>cctabs runs both, and one set of tabs can mix them. Colour the tabs, one colour per Claude account, or sort them by recent activity.</p></div>
-            <div><h3>macOS, Windows and Linux</h3><p>Tested on macOS and Windows 11. On Linux it is tested in Herdr TUI; Tabby and Orca haven't been tried there yet.</p></div>
+            <div><h3>macOS, Windows and Linux</h3><p>Tested on macOS and Windows 11. On Linux it is tested in Herdr TUI and the Herdr app; Tabby and Orca haven't been tried there yet.</p></div>
           </div>
           <p class="say more"><a href="/guide/features">Everything it does, with the demo</a><a href="/guide/workflows#resuming-after-a-restart">How restore works</a><a href="/restore-claude-code-sessions-after-a-reboot">Every session back after a reboot</a><a href="/reference/commands#cctabs-color">Tab colours</a><a href="/reference/commands#cctabs-sort">Sorting tabs</a><a href="/reference/commands">All commands</a></p>
         </section>
@@ -134,7 +134,7 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', openTable))
               <table>
                 <thead><tr><td></td><th scope="col">What you install</th><th scope="col">Download (Mac, arm64)</th><th scope="col">On disk</th><th scope="col">Memory, 5 idle Claude Code sessions</th><th scope="col">Needs</th><th scope="col">Agents it runs</th><th scope="col">Tied to</th></tr></thead>
                 <tbody>
-                  <tr class="us"><th scope="row">cctabs<span>0.10.3</span></th><td>one native program (Rust)</td><td class="num">2.0 MB</td><td class="num">4.2 MB</td><td>0 MB of its own: nothing runs between commands (a command peaks at 18 MB). Plus the terminal it drives: Tabby 1.0.238 443 MB, or Orca or Herdr TUI as in their rows</td><td>a terminal: Tabby, Orca or Herdr TUI</td><td>Claude Code, Codex, opencode, pi, oh-my-pi, Hermes, Grok Build</td><td>nothing: works in any of the three</td></tr>
+                  <tr class="us"><th scope="row">cctabs<span>0.10.3</span></th><td>one native program (Rust)</td><td class="num">2.0 MB</td><td class="num">4.2 MB</td><td>0 MB of its own: nothing runs between commands (a command peaks at 18 MB). In the Herdr app, 6 MB per tab. Plus the terminal it drives: Tabby 1.0.238 443 MB, or Orca or Herdr TUI as in their rows</td><td>a terminal: Tabby, Orca, Herdr TUI or the Herdr app</td><td>Claude Code, Codex, opencode, pi, oh-my-pi, Hermes, Grok Build</td><td>nothing: works in any of the four</td></tr>
                   <tr><th scope="row">Orca<span>1.4.317</span></th><td>a desktop app (Electron)</td><td class="num">334 MB</td><td class="num">843 MB</td><td>927 MB, plus 61 MB in the login shells it starts each tab in</td><td>–</td><td>any agent that runs in a terminal</td><td>Orca</td></tr>
                   <tr><th scope="row">Herdr<span>TUI 0.9.5, app 0.1.21</span></th><td>two separate programs: a terminal program (TUI), and a desktop app with herdr-core</td><td class="num">22.5 MB (TUI)</td><td class="num">24.3 MB (TUI), 65 MB (app)</td><td>TUI 27 MB, plus the terminal you run it in. The app with herdr-core 166 MB</td><td>–</td><td>any agent it can start</td><td>Herdr</td></tr>
                   <tr><th scope="row">Claude Squad<span>1.0.20</span></th><td>one native program (Go)</td><td class="num">1.8 MB</td><td class="num">4.6 MB</td><td>33 MB with its tmux server, plus the terminal you run it in</td><td>tmux, git</td><td>Claude Code, Codex, Gemini, Aider</td><td>tmux</td></tr>

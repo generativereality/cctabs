@@ -49,10 +49,11 @@ Choosing between them? [Eight ways to manage many Claude Code sessions, compared
 
 ## Terminal support
 
-cctabs supports Tabby (through a small companion plugin), Orca and
-[Herdr TUI](https://herdr.dev/tui) (through the CLIs they ship). The new
-[Herdr app](https://herdr.dev) is a separate program that shares no tabs with the
-TUI, and cctabs does not drive it. Each is a small
+cctabs supports Tabby (through a small companion plugin), Orca,
+[Herdr TUI](https://herdr.dev/tui) and the [Herdr app](https://herdr.dev)
+(through the CLIs they ship). The two Herdrs are separate programs that share no
+tabs; [`cctabs move`](/reference/commands#cctabs-move) takes your Claude tabs from
+one to the other. Each is a small
 [`TerminalAdapter`](https://github.com/generativereality/cctabs/blob/main/crates/cctabs/src/core/adapter.rs)
 implementation, so adding another terminal is a contained piece of work rather
 than a rewrite — if you want one supported, point Claude Code at
@@ -65,7 +66,7 @@ started. cctabs now exits with a pointer to Tabby when it detects Wave. Your
 conversations aren't affected — they live in `~/.claude/projects`, so
 `cctabs restore` brings them back by name once Tabby is set up.
 
-cctabs is tested on macOS and Windows 11, and on Linux in Herdr TUI. Tabby on Linux
+cctabs is tested on macOS and Windows 11, and on Linux in both Herdrs. Tabby on Linux
 hasn't been tried yet, though its plugin format is portable so it may well work
 as-is.
 

@@ -68,10 +68,11 @@ See [all commands](/reference/commands), or [how it compares](/guide/what-is-cct
 | **[Tabby](https://tabby.sh)** | macOS · Linux · Windows | Tabby → Settings → Plugins → search **cctabs** → install → restart |
 | **[Orca](https://onorca.dev)** | macOS · Windows | None: cctabs drives Orca through its own `orca` CLI |
 | **[Herdr TUI](https://herdr.dev/tui)** | macOS (Windows: the basics, tested in CI) | None: cctabs drives Herdr TUI through its own `herdr` CLI |
+| **[Herdr app](https://herdr.dev)** | macOS · Linux | None: cctabs drives the app through its own `hc` and `herdr-app` commands |
 
-> **Platform status:** cctabs is tested on **macOS** and **Windows 11**. On Linux it is tested in Herdr TUI. Tabby and Orca on Linux haven't been tried yet, so they might Just Work.
+> **Platform status:** cctabs is tested on **macOS** and **Windows 11**. On Linux it is tested in Herdr TUI and the Herdr app. The Herdr app on Windows hasn't been tried yet. Tabby and Orca on Linux haven't been tried yet, so they might Just Work.
 >
-> **The [Herdr app](https://herdr.dev) is not Herdr TUI.** It is a separate program (`hc`) that shares no tabs with the TUI, and cctabs does not drive it.
+> **The [Herdr app](https://herdr.dev) and Herdr TUI are two programs** that share no tabs. [`cctabs move`](/reference/commands#cctabs-move) takes every Claude tab from one to the other, with its conversation, name and account.
 >
 > **Wave Terminal was supported through 0.4.x and was withdrawn in 0.5.0** — tabs would open but the Claude session inside them often never started. Running cctabs under Wave now exits with a pointer to Tabby. Your sessions are unaffected: they live in `~/.claude/projects`, so `cctabs restore` reopens them by name once Tabby is set up.
 >

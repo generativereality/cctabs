@@ -3,6 +3,13 @@
 All notable changes to **cctabs** are listed here. The user-facing version of this
 page lives at [cctabs.com/changelog](https://cctabs.com/changelog).
 
+## Unreleased
+
+- **cctabs works in the [Herdr app](https://herdr.dev).** `new`, `sessions`, `send`, `transcript`, `rename`, `close`, `suspend`, `wake`, `restore`, `account add`, `new -b` and `profile-copy` work there as in Herdr TUI, on macOS and Linux, with nothing to install. The app's window has to be open for tabs to be opened, renamed or moved. Not tried on Windows yet.
+- **`cctabs move --to herdr-app` takes every Claude tab from Herdr TUI to the app, and `--to herdr` brings them back.** Same conversations, names, folders, order and Claude accounts; suspended tabs stay suspended. A conversation never runs in both. A tab that is working, holds unsent text, or can't be resumed stays open where it was, and is named with the reason. `--dry` shows it all first.
+- **In the Herdr app, a tab cctabs opened comes back on its conversation by itself** when the app's background service restarts, on the same Claude account, also after `/clear` or `/resume` moved it to another conversation. A suspended tab comes back suspended, and a tab whose Claude you had quit comes back as a shell.
+- `cctabs manifest` keeps both tabs when a conversation was copied to a second account with `profile-copy` and both are running. It used to say that nothing told which of them owned it.
+
 ## 0.10.5 — 2026-12-23
 
 - **Herdr TUI: `cctabs send` no longer refuses an empty tab because of Claude's greyed suggestion.** Claude sometimes draws its cursor on the first letter of the suggestion (*Try "fix lint errors"*). cctabs read that letter as an unsent draft, waited a minute and sent nothing.
