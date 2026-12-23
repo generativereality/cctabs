@@ -43,7 +43,7 @@ One at a time gets slow, and you have to remember what was open. These bring bac
 
 - **Claude Code's agent view.** Sessions you run in the background stay listed in `claude agents` after a restart. Open or reply to one and it restarts from its saved conversation.
 - **Orca, cmux and Herdr TUI** bring your tabs and layout back. Two of them can also resume the Claude conversations: cmux when its Claude integration is on in Settings, and Herdr TUI after `herdr integration install claude`.
-- **cctabs** brings back tabs and conversations in Tabby, Orca or Herdr TUI.
+- **cctabs** brings back tabs and conversations in Tabby, Orca, Herdr TUI or the Herdr app.
 
 ### With cctabs
 

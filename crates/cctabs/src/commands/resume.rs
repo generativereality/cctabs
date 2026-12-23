@@ -8,6 +8,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use crate::cli::{Arg, Command, Ctx};
+use crate::core::resume_report::typed_line;
 use crate::core::adapter::require_adapter;
 use crate::core::backends::{backend_env_with_marker, list_backends, resolve_backend, resolve_backend_name};
 use crate::core::claude_procs::{live_session_pids, read_process_table};
@@ -572,7 +573,7 @@ fn run(ctx: &Ctx) -> anyhow::Result<()> {
         }
 
         let cmd = resume_line(&dir, env_vars.as_deref(), &config.claude.flags, &session_id, &display_name, resolved_model.as_deref());
-        adapter.send_input(&term_block.blockid, &cmd)?;
+        adapter.send_input(&term_block.blockid, &(typed_line(adapter.as_ref(), cmd.trim_end_matches('\r')) + "\r"))?;
 
         // For the current tab the verification poll can't work: the resume command sits in the pty buffer until
         // cctabs exits and the shell takes over, which happens *after* this function returns. Just queue it.

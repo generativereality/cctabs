@@ -106,6 +106,7 @@ pub fn open_codex_session(opts: &OpenCodexOptions) -> Result<String> {
             after_active: opts.after_active,
             color: opts.color.clone(),
             background: opts.background,
+            workspace: None,
         })
         .unwrap_or_else(|| bail!("Codex tabs need a backend that opens a tab with a command (Tabby with its plugin, or Orca)."))?;
     let (block_id, tab_id) = (created.block_id, created.tab_id);

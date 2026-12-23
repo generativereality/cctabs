@@ -1,7 +1,7 @@
 ---
 name: cctabs
 description: |
-  cctab / cctabs / terminal tabs — open, list, fork, close, watch and drive Claude Code or Codex CLI sessions that each run in their own real terminal tab (Tabby, Orca or Herdr TUI). The CLI is `cctabs` (also installed as `cctab`).
+  cctab / cctabs / terminal tabs — open, list, fork, close, watch and drive Claude Code or Codex CLI sessions that each run in their own real terminal tab (Tabby, Orca, Herdr TUI or the Herdr app). The CLI is `cctabs` (also installed as `cctab`).
 
   The word "tab" is DECISIVE, and a subagent is NOT a tab. If the user says "tab" / "cctab" / "cctabs" — even paired with a task, and even when that task sounds like background or parallel work (e.g. "open a tab and fix Y asap") — they mean a real terminal tab running its own agent session: CALL THIS SKILL, never the Agent tool. Most common use: "open a tab with prompt <task>" maps directly to `cctabs new <name> [dir] --prompt "<task>"`. A subagent's output is invisible in the terminal and it cannot be attached to, resumed, watched or driven. Use the Agent tool ONLY when the user explicitly says "subagent", "background agent", or "in parallel without a new tab".
 
@@ -10,7 +10,7 @@ description: |
   NOT for: browser tabs (use browser-automation), tmux panes, or screen sessions.
 ---
 
-You drive Claude Code and Codex CLI sessions that each run in their own **terminal tab** (Tabby, Orca or Herdr TUI, not a browser), with the `cctabs` CLI. This file is the core; each reference below says when to open it. Where this text and `cctabs <cmd> --help` disagree, trust the binary.
+You drive Claude Code and Codex CLI sessions that each run in their own **terminal tab** (Tabby, Orca, Herdr TUI or the Herdr app, not a browser), with the `cctabs` CLI. This file is the core; each reference below says when to open it. Where this text and `cctabs <cmd> --help` disagree, trust the binary.
 
 ## Rules
 
@@ -25,11 +25,12 @@ You drive Claude Code and Codex CLI sessions that each run in their own **termin
 9. **Never close a tab without the user's OK,** and close by id. Ask: "These look idle: `x`, `y`. Close any?"
 10. **Never guess your own tab name:** `cctabs whoami` (`unknown` is a real answer).
 11. **Restarting the terminal app (Tabby or Orca) or the computer:** `cctabs restart-app` (old name `restart-tabby`) / `cctabs prepare-reboot`, never by hand. Run once without `--yes` to show what it saves and closes, ask, then `--yes`; your turn ends with the tab. After a reboot: `cctabs restore --pending`. → [restore-and-restart.md](references/restore-and-restart.md)
+12. **Herdr TUI to the Herdr app, or back:** `cctabs move --to herdr-app` / `--to herdr`. It stops and resumes every Claude tab, so run `--dry`, show the user what moves and what stays, then `--yes`. Your own tab stays behind: say so.
 
 ## When a command fails on setup
 
 - **Not installed:** ask, then install it: one native program, no runtime. macOS/Linux: the install script; Windows: the release download, or npm where the user has it. → [references/install.md](references/install.md)
-- **Orca and Herdr TUI need no plugin:** cctabs drives them through their own CLIs (`orca`, `herdr`). The new Herdr app (`hc`) is a separate program cctabs does not drive. `--color` and `sort` are Tabby-only; Herdr has no `restart-app` (detach and reattach instead).
+- **Orca, Herdr TUI and the Herdr app need no plugin:** cctabs drives them through their own CLIs (`orca`, `herdr`, `hc`). The two Herdrs are separate programs; the app's window must be open. `--color` and `sort` are Tabby-only; Herdr has no `restart-app` (detach and reattach instead).
 - **"Tabby plugin not reachable":** ask, then `cctabs install-tabby-plugin --yes` (it saves the tabs, restarts Tabby and restores them; your turn ends there).
 - **`[cctabs] OUTDATED …` on stderr:** offer what the line says (it names the way this copy was installed); the skill and the CLI update separately.
 - Anything else: `cctabs doctor`. → [install.md](references/install.md), [troubleshooting.md](references/troubleshooting.md)

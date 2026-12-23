@@ -48,21 +48,22 @@ cctabs prepare-reboot             # before restarting the computer
 /plugin install cctabs@generativereality
 ```
 
-The plugin works in Claude Code, in a terminal cctabs supports: Tabby, Orca or Herdr TUI, and other
+The plugin works in Claude Code, in a terminal cctabs supports: Tabby, Orca, Herdr TUI or the Herdr app, and other
 terminals can be added as backends. It does nothing in chat on claude.ai or in Cowork.
 
 The skill installs the `cctabs` CLI when you first use it, and asks before it does. cctabs is one
 native program, written in Rust: on macOS and Linux it comes from an install script, on Windows from
 the release downloads or npm. Then, in Tabby, `cctabs install-tabby-plugin` downloads the small
-Tabby plugin cctabs talks to and restarts Tabby, after asking too. Orca and Herdr TUI need nothing more.
+Tabby plugin cctabs talks to and restarts Tabby, after asking too. Orca, Herdr TUI and the Herdr app need nothing more.
 
 Using auto mode? Add `"Bash(cctabs:*)"` to `permissions.allow` in your Claude Code settings,
 so the tabs Claude opens are not held for auto mode's safety check.
 
 ## You need
 
-- A terminal cctabs supports: [Tabby](https://tabby.sh), [Orca](https://onorca.dev) or
-  [Herdr TUI](https://herdr.dev/tui), on macOS or Windows 11 (Linux builds ship too, untested)
+- A terminal cctabs supports: [Tabby](https://tabby.sh), [Orca](https://onorca.dev),
+  [Herdr TUI](https://herdr.dev/tui) or the [Herdr app](https://herdr.dev), on macOS or Windows 11;
+  on Linux, either Herdr
 - Claude Code, and Codex CLI if you use it
 
 ## Privacy

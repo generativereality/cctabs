@@ -2,7 +2,7 @@
 
 **Make Claude Code aware of the other tabs in your terminal, so it can message them and hand out work.**
 
-Your terminal and your tabs stay as they are; cctabs adds the awareness. It works in [Tabby](https://tabby.sh), [Orca](https://onorca.dev) and [Herdr TUI](https://herdr.dev/tui) (the `herdr` command, not the new Herdr app).
+Your terminal and your tabs stay as they are; cctabs adds the awareness. It works in [Tabby](https://tabby.sh), [Orca](https://onorca.dev), [Herdr TUI](https://herdr.dev/tui) and the [Herdr app](https://herdr.dev), and it can [move your Claude tabs](#from-herdr-tui-to-the-herdr-app-and-back) from one Herdr to the other.
 
 https://github.com/user-attachments/assets/69a50f86-27dc-42b3-a401-330cac051810
 
@@ -82,9 +82,9 @@ curl -fsSL https://codeload.github.com/generativereality/cctabs/tar.gz/main \
 
 That fetches the whole skill directory: `SKILL.md` plus the `references/` files it points to.
 
-**Requirements:** [Tabby](https://tabby.sh), [Orca](https://onorca.dev) or [Herdr TUI](https://herdr.dev/tui) · macOS, Linux or Windows 11
+**Requirements:** [Tabby](https://tabby.sh), [Orca](https://onorca.dev), [Herdr TUI](https://herdr.dev/tui) or the [Herdr app](https://herdr.dev) · macOS, Linux or Windows 11
 
-**One-time (Tabby):** install the companion plugin — run `cctabs install-tabby-plugin` from inside a Tabby tab, then restart Tabby. Orca and Herdr TUI need nothing installed.
+**One-time (Tabby):** install the companion plugin — run `cctabs install-tabby-plugin` from inside a Tabby tab, then restart Tabby. Orca, Herdr TUI and the Herdr app need nothing installed.
 
 **Using auto mode?** Allow cctabs, so Claude can open and drive tabs without each command being judged: add `"Bash(cctabs:*)"` to `permissions.allow` in your project's `.claude/settings.json` (or `~/.claude/settings.json` for every project). The skill tells Claude to run each `cctabs` command as its own Bash call, which is what the rule matches; a command chained to `cd` or `echo` falls to auto mode's classifier, which can refuse to open a tab.
 
@@ -106,6 +106,7 @@ cctabs whoami [--json]                   which tab am I? (for self-attribution)
 cctabs sort [--dry] [--reverse]          reorder the tab bar by session activity (Tabby only)
 cctabs scrollback <tab> [lines]          read terminal output (default: 50 lines)
 cctabs send <tab> [text] [--wait-for-prompt]   send input — arg, --file, or stdin pipe
+cctabs move --to herdr-app [--dry]       every Claude tab from Herdr TUI to the Herdr app (--to herdr: back)
 cctabs restore [dir] [--dry]             bring back every tab that lost its session
 cctabs restore --manifest <file|-> [--create-missing]   ...or drive it from an explicit list
 cctabs manifest [-o file]                validated snapshot: one entry per session, this session left out
@@ -330,19 +331,36 @@ Colouring needs a `tabby-cctabs` build that advertises the `tab-color`
 capability. Against an older plugin the colour is skipped with one warning and
 the tab still opens — a cosmetic field is never worth failing a spawn over.
 
+## From Herdr TUI to the Herdr app, and back
+
+Herdr TUI (the `herdr` command) and the Herdr app are two programs that share no tabs. With both running:
+
+```bash
+cctabs move --to herdr-app --dry   # what would move, what would stay and why
+cctabs move --to herdr-app         # every Claude tab, from Herdr TUI to the app
+cctabs move --to herdr             # and back
+```
+
+Each conversation is resumed under its own name, in its folder and workspace, in the same order, on the Claude account it was on. Suspended tabs stay suspended. For each tab, cctabs stops its Claude, sees it gone, and only then starts it on the other side, so a conversation never runs in both. A tab that doesn't come up there is opened again where it was.
+
+A tab stays open where it is, and is named with the reason, when Claude is working in it, when it is showing you a question, when it has unsent text, when its conversation is still empty, when it runs something other than Claude Code, or when the other side already has a tab with its name. So does the tab you run the command from: use a plain shell tab. `--only web,api` moves just those.
+
+The list of tabs is saved first, and cctabs prints the `restore` command that uses it, should the move be interrupted.
+
 ## Terminal support
 
 | Terminal | Status |
 |----------|--------|
 | [Tabby](https://tabby.sh) | ✅ Full support (requires the [`tabby-cctabs`](./tabby-plugin/) companion plugin) |
 | [Orca](https://onorca.dev) | ✅ Supported through Orca's own `orca` CLI, no plugin, on macOS and Windows. No tab colours or `sort` |
-| [Herdr TUI](https://herdr.dev/tui) | ✅ Supported through Herdr TUI's own `herdr` CLI, no plugin, on macOS and Linux. A cctabs tab is a Herdr tab, in the workspace you run cctabs from. No tab colours, `sort` or `restart-app` (Herdr's server keeps panes running when you detach). On Windows, new/list/rename/close run in CI under both PowerShells. The [Herdr app](https://herdr.dev) is a separate program (`hc`) that shares no tabs with the TUI, and cctabs does not drive it |
+| [Herdr TUI](https://herdr.dev/tui) | ✅ Supported through Herdr TUI's own `herdr` CLI, no plugin, on macOS and Linux. A cctabs tab is a Herdr tab, in the workspace you run cctabs from. No tab colours, `sort` or `restart-app` (Herdr's server keeps panes running when you detach). On Windows, new/list/rename/close run in CI under both PowerShells. |
+| [Herdr app](https://herdr.dev) | ✅ Supported through the commands it ships (`hc`, `herdr-app`), no plugin, on macOS and Linux; not tried on Windows. Its window has to be open for tabs to be opened, renamed or moved. A tab cctabs opens comes back on its conversation, and on its Claude account, when the app's background service restarts. No tab colours, `sort` or `restart-app` |
 | [Wave Terminal](https://waveterm.dev) | ❌ Withdrawn in 0.5.0 |
 | iTerm2 | Planned |
 | Ghostty | Planned |
 | Warp | Planned |
 
-Tabby is supported via a small companion plugin that exposes a localhost HTTP API the cctabs CLI talks to — install with `cctabs install-tabby-plugin`. Orca and Herdr TUI are driven through the CLIs they ship (`orca`, `herdr`), so they need nothing extra. Outside a Herdr pane, cctabs talks to Herdr's default session, or the one `HERDR_SESSION` names. Other terminals will follow as adapters — PRs welcome.
+Tabby is supported via a small companion plugin that exposes a localhost HTTP API the cctabs CLI talks to — install with `cctabs install-tabby-plugin`. Orca and both Herdrs are driven through the CLIs they ship (`orca`, `herdr`, `hc`), so they need nothing extra. Outside a Herdr pane, cctabs talks to Herdr's default session, or the one `HERDR_SESSION` names. Other terminals will follow as adapters — PRs welcome.
 
 **Wave Terminal was supported through 0.4.x and is not supported from 0.5.0 on.** It had reached the point where tabs would open but the Claude session inside them often never started. Running cctabs under Wave now exits with a message pointing at Tabby. Nothing is lost in the move: Claude sessions live in `~/.claude/projects`, not in the terminal, so once Tabby and its plugin are installed, `cctabs restore` reopens them by name.
 

@@ -33,9 +33,9 @@ We make cctabs. It's the right pick for one of those rows.
 | **Herdr TUI** (`herdr`) | macOS, Linux, Windows | Claude Code, Codex and about 20 more | Yes, with a command | Tabs return; Claude too, with its hook installed |
 | **cmux** | macOS | any that runs in a terminal | With a custom command, in the nightly build | Layout returns; Claude too, if you turn that on |
 | **Claude Squad** | needs tmux | Claude Code, Codex, Gemini, Aider | Yes, always | Sessions come back paused; press `r` to reopen one |
-| **cctabs** | macOS and Windows with Tabby, Orca or Herdr TUI; Linux with Herdr TUI | Claude Code, Codex, opencode and others | If you ask for one (`--worktree`) | One command brings the tabs and conversations back |
+| **cctabs** | macOS and Windows with Tabby, Orca or Herdr TUI; macOS and Linux with Herdr TUI or the Herdr app | Claude Code, Codex, opencode and others | If you ask for one (`--worktree`) | One command brings the tabs and conversations back |
 
-Herdr is two programs. The app and the TUI are separate, and they don't share agents.
+Herdr is two programs. The app and the TUI are separate, and they don't share agents. cctabs can [move your Claude tabs](/reference/commands#cctabs-move) from one to the other.
 
 ## Which one, and when
 

@@ -5,6 +5,10 @@ page lives at [cctabs.com/changelog](https://cctabs.com/changelog).
 
 ## Unreleased
 
+- **cctabs works in the [Herdr app](https://herdr.dev).** `new`, `sessions`, `send`, `transcript`, `rename`, `close`, `suspend`, `wake`, `restore`, `account add`, `new -b` and `profile-copy` work there as in Herdr TUI, on macOS and Linux, with nothing to install. The app's window has to be open for tabs to be opened, renamed or moved. Not tried on Windows yet.
+- **`cctabs move --to herdr-app` takes every Claude tab from Herdr TUI to the app, and `--to herdr` brings them back.** Same conversations, names, folders, order and Claude accounts; suspended tabs stay suspended. A conversation never runs in both. A tab that is working, shows you a question, holds unsent text, or can't be resumed stays open where it was, and is named with the reason. `--dry` shows it all first.
+- **In the Herdr app, a tab cctabs opened comes back on its conversation by itself** when the app's background service restarts, on the same Claude account, also after `/clear` or `/resume` moved it to another conversation. A suspended tab comes back suspended, and a tab whose Claude you had quit comes back as a shell.
+- `cctabs manifest` keeps both tabs when a conversation was copied to a second account with `profile-copy` and both are running. It used to say that nothing told which of them owned it.
 - **Herdr TUI: `cctabs new` with a first message no longer says that no turn started when Claude has already answered.** Herdr can miss the first turn of a new tab. cctabs now looks at the screen before it warns: the warning is gone only when the message has left the input box and stands in the conversation. `send` does the same.
 
 ## 0.10.5 — 2026-12-23

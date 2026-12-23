@@ -27,6 +27,7 @@ use crate::core::open_session::{clear_startup_dialogs, confirm_resume_picker, re
 use crate::core::session_status::{
     auto_mode_dialog_visible, claude_input_ready, mcp_approval_dialog_visible, suspend_marker_showing, trust_dialog_visible,
 };
+use crate::core::resume_report::{reports_resume, self_exe};
 use crate::core::shell::{resolve_tab_shell, shell_quote_arg, tab_launch_argv, TabShell};
 use crate::core::suspend::{
     match_suspended_tabs, placeholder_body, placeholder_sessions, read_records, record_path, remove_record,
@@ -188,6 +189,7 @@ pub fn placeholder_spec_for(rec: &SuspendRecord) -> Result<PlaceholderSpec> {
         extra_flags: if rec.engine == Some(Engine::Codex) { config.codex.flags } else { config.claude.flags },
         detail: Some(placeholder_detail(&rec.session_id, &rec.dir)),
         record_file: record_path(&rec.session_id, None)?,
+        reporter: None,
     })
 }
 
@@ -204,12 +206,45 @@ pub fn placeholder_shell_or_throw() -> Result<TabShell> {
 }
 
 /// The placeholder line for this shell: the POSIX shell body, or cmd's Codex placeholder.
-fn placeholder_line(shell: &TabShell, record: &SuspendRecord) -> Result<String> {
-    let spec = placeholder_spec_for(record)?;
+fn placeholder_line(shell: &TabShell, record: &SuspendRecord, reports: bool) -> Result<String> {
+    let spec = PlaceholderSpec { reporter: reports.then(self_exe), ..placeholder_spec_for(record)? };
     if shell.posix {
         Ok(placeholder_body(&spec))
     } else {
         cmd_codex_placeholder(&spec)
+    }
+}
+
+/// `cctabs __sleep <session>`: become the placeholder of a suspended session, in this terminal. What a suspended tab
+/// reported to come back as (core/resume_report.rs). Returns only when it can't, leaving the shell it was started from.
+pub fn run_sleep(session_id: &str) -> i32 {
+    let rec = read_records(None).into_iter().find(|r| r.session_id.eq_ignore_ascii_case(session_id));
+    let Some(rec) = rec else {
+        eprintln!("cctabs: {session_id} is no longer suspended. `cctabs sessions` lists the tabs, `cctabs resume` opens one.");
+        return 1;
+    };
+    let run = || -> Result<()> {
+        let shell = placeholder_shell_or_throw()?;
+        let args = tab_launch_argv(&shell, &placeholder_line(&shell, &rec, cfg!(unix))?);
+        let mut cmd = std::process::Command::new(&shell.command);
+        cmd.args(args);
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            Err(cmd.exec().into())
+        }
+        #[cfg(not(unix))]
+        {
+            cmd.status()?;
+            Ok(())
+        }
+    };
+    match run() {
+        Ok(()) => 0,
+        Err(e) => {
+            eprintln!("cctabs: could not put {} back to sleep: {e}", rec.name);
+            1
+        }
     }
 }
 
@@ -220,6 +255,17 @@ pub fn open_placeholder_tab(
     rec: &SuspendRecord,
     after_active: bool,
     color: Option<Option<String>>,
+) -> Result<String> {
+    open_placeholder_tab_in(adapter, rec, after_active, color, None)
+}
+
+/// [`open_placeholder_tab`] in a named workspace (see `OpenTabOpts::workspace`).
+pub fn open_placeholder_tab_in(
+    adapter: &dyn TerminalAdapter,
+    rec: &SuspendRecord,
+    after_active: bool,
+    color: Option<Option<String>>,
+    workspace: Option<&str>,
 ) -> Result<String> {
     if !adapter.implements(AdapterMethod::OpenTabDirect) {
         bail!("This terminal backend cannot open a tab with a command, which a placeholder needs.");
@@ -234,10 +280,11 @@ pub fn open_placeholder_tab(
             cwd: rec.dir.clone(),
             title: rec.name.clone(),
             command: shell.command.clone(),
-            args: tab_launch_argv(&shell, &placeholder_line(&shell, &record)?),
+            args: tab_launch_argv(&shell, &placeholder_line(&shell, &record, reports_resume(adapter))?),
             after_active,
             color,
             background: false,
+            workspace: workspace.map(String::from),
         };
         match adapter.open_tab_direct(&opts) {
             Some(r) => r,
@@ -265,7 +312,7 @@ pub fn install_placeholder_in_shell(adapter: &dyn TerminalAdapter, block_id: &st
     let shell = placeholder_shell_or_throw()?;
     let record = SuspendRecord { tab_id: Some(tab_id.to_string()), suspended_at: now_iso(), ..rec.clone() };
     write_record(&record, None)?;
-    let line = placeholder_line(&shell, &record)?;
+    let line = placeholder_line(&shell, &record, reports_resume(adapter))?;
     if shell.posix {
         let argv: Vec<String> = std::iter::once(shell.command.clone()).chain(tab_launch_argv(&shell, &line)).collect();
         // One write, Enter included: a shell at its prompt runs a line that arrives with its newline however fast it
@@ -384,7 +431,7 @@ pub fn wait_for_shell_prompt(adapter: &dyn TerminalAdapter, block_id: &str, time
 }
 
 /// `process.kill(pid, 'SIGTERM')`; an error (already gone) is ignored.
-fn terminate(pid: u32) {
+pub(crate) fn terminate(pid: u32) {
     #[cfg(unix)]
     if let Ok(p) = libc::pid_t::try_from(pid) {
         // SAFETY: sends SIGTERM to one pid.
@@ -753,8 +800,10 @@ pub fn wake_suspended_tab(adapter: &dyn TerminalAdapter, t: &WakeTarget, timeout
     let mut dialog_passes = 0;
     while Instant::now() < deadline {
         // Codex redraws its placeholder by diffs, so the PTY log loses it. Only read the current screen after THIS
-        // wake's nonce/process evidence.
-        let tail = if codex && (view.seen() || launched() == Some(true)) {
+        // wake's nonce/process evidence. The same where a terminal shows only its screen: a Claude that took all of it
+        // has wiped the nonce, and its process is the evidence.
+        let by_process = !view.seen() && adapter.implements(AdapterMethod::ScreenText) && launched() == Some(true);
+        let tail = if by_process || (codex && (view.seen() || launched() == Some(true))) {
             read_tab(adapter, &t.block_id, 60)
         } else {
             view.scrollback(&t.block_id, 60)

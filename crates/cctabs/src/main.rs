@@ -35,6 +35,10 @@ fn run(argv: Vec<String>) -> i32 {
     if argv.first().map(|s| s.as_str()) == Some(core::codex_placeholder::PLACEHOLDER_ARG) {
         return core::codex_placeholder::run_placeholder(&argv[1..]);
     }
+    // What a tab in the Herdr app runs beside Claude, so it comes back after a restart. Hidden too.
+    if let Some(code) = core::resume_report::run_hidden(&argv) {
+        return code;
+    }
     let registry = commands::registry();
     // The update check: stderr only, never stdout (stdout is data for `--json` readers).
     core::version_check::notify_if_outdated();

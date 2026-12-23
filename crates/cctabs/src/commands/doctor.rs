@@ -21,6 +21,7 @@ use crate::core::config_dirs::list_claude_config_dirs;
 use crate::core::engine::launch_engine;
 use crate::core::fleet_state::{pending_reason_text, read_pending};
 use crate::core::herdr::{herdr_bin, herdr_server_responds};
+use crate::core::herdr_app::{hc_bin, herdr_app_responds};
 use crate::core::orca::{orca_bin_path, orca_runtime_responds};
 use crate::core::shell::{find_git_bash, platform_name, resolve_tab_shell};
 use crate::core::tabby_plugin_dir::manual_install_snippet;
@@ -75,7 +76,7 @@ fn spawn(cmd: &str, args: &[&str], timeout_ms: Option<u64>) -> RunOutput {
 // ---------------------------------------------------------------------------
 
 fn check_terminal(terminal: KnownTerminal, note: Option<&str>) -> CheckResult {
-    if matches!(terminal, KnownTerminal::Tabby | KnownTerminal::Orca | KnownTerminal::Herdr) {
+    if matches!(terminal, KnownTerminal::Tabby | KnownTerminal::Orca | KnownTerminal::Herdr | KnownTerminal::HerdrApp) {
         let detail = match note {
             Some(n) if !n.is_empty() => format!("{} ({n})", terminal.as_str()),
             _ => terminal.as_str().to_string(),
@@ -98,7 +99,7 @@ fn check_terminal(terminal: KnownTerminal, note: Option<&str>) -> CheckResult {
         CheckStatus::Fail,
         Some(if terminal == KnownTerminal::Unknown { "unrecognised".into() } else { terminal.as_str().into() }),
         Some(
-            "cctabs supports Tabby, Orca and Herdr TUI (the `herdr` command, not the Herdr app). Switch to one, or set CCTABS_TERMINAL=tabby|orca|herdr (e.g. over SSH) if one is running on this host."
+            "cctabs supports Tabby, Orca, Herdr TUI and the Herdr app. Switch to one, or set CCTABS_TERMINAL=tabby|orca|herdr|herdr-app (e.g. over SSH) if one is running on this host."
                 .into(),
         ),
     )
@@ -127,11 +128,33 @@ fn check_orca_runtime() -> CheckResult {
 }
 
 /// Herdr needs nothing of ours, only its server up and its CLI on PATH.
+/// The Herdr app needs nothing of ours: its core answers reads, its open window opens and renames tabs.
+fn check_herdr_app() -> Vec<CheckResult> {
+    let core = match hc_bin() {
+        Some(bin) => {
+            let r = spawn(&bin, &["--version"], Some(5000));
+            CheckResult::new("herdr-core", CheckStatus::Ok, Some(format!("{} ({bin})", r.stdout.trim())), None)
+        }
+        None => CheckResult::new("herdr-core", CheckStatus::Fail, Some("`hc` was not found".into()), Some("The Herdr app installs it: open the app once, or see https://herdr.dev. CCTABS_HC_BIN names one elsewhere.".into())),
+    };
+    let window = if herdr_app_responds() {
+        CheckResult::new("Herdr app window", CheckStatus::Ok, Some("answers".into()), None)
+    } else {
+        CheckResult::new(
+            "Herdr app window",
+            CheckStatus::Warn,
+            Some("no answer from `herdr-app status`".into()),
+            Some("Open the Herdr app. Without its window cctabs can read tabs and send to them, but not open, rename or reorder them.".into()),
+        )
+    };
+    vec![core, window]
+}
+
 fn check_herdr_server() -> CheckResult {
     let name = "Herdr server";
     let v = spawn(&herdr_bin(&|k| std::env::var(k).ok()), &["--version"], Some(10_000));
     if v.error.is_some() {
-        return CheckResult::new(name, CheckStatus::Fail, Some("`herdr` is not on PATH".into()), Some("Install Herdr TUI from https://herdr.dev/tui (the Herdr app is a separate program cctabs does not drive), or point CCTABS_HERDR_BIN at it.".into()));
+        return CheckResult::new(name, CheckStatus::Fail, Some("`herdr` is not on PATH".into()), Some("Install Herdr TUI from https://herdr.dev/tui (the Herdr app is a separate program), or point CCTABS_HERDR_BIN at it.".into()));
     }
     let trimmed = v.stdout.trim();
     let version = match trimmed.strip_prefix("herdr") {
@@ -536,13 +559,14 @@ fn run(ctx: &Ctx) -> anyhow::Result<()> {
     let detected = detect_terminal();
     let terminal = resolve_terminal();
     let override_set = env_set("CCTABS_TERMINAL") || env_set("CCTABS_BACKEND");
-    let drivable = matches!(terminal, KnownTerminal::Tabby | KnownTerminal::Orca | KnownTerminal::Herdr);
+    let drivable = matches!(terminal, KnownTerminal::Tabby | KnownTerminal::Orca | KnownTerminal::Herdr | KnownTerminal::HerdrApp);
     let terminal_note = if override_set && drivable {
         Some("via CCTABS_TERMINAL override".to_string())
     } else if detected == KnownTerminal::Unknown && terminal != KnownTerminal::Unknown {
         let via = match terminal {
             KnownTerminal::Orca => "`orca status`",
             KnownTerminal::Herdr => "`herdr workspace list`",
+            KnownTerminal::HerdrApp => "`herdr-app status`",
             _ => "plugin probe",
         };
         Some(format!("via {via} — TERM_PROGRAM unset (SSH?)"))
@@ -603,6 +627,7 @@ fn run(ctx: &Ctx) -> anyhow::Result<()> {
         KnownTerminal::Tabby => results.push(check_tabby_plugin()),
         KnownTerminal::Orca => results.push(check_orca_runtime()),
         KnownTerminal::Herdr => results.push(check_herdr_server()),
+        KnownTerminal::HerdrApp => results.extend(check_herdr_app()),
         _ => {}
     }
     if let Some(pending) = check_pending_restore() {

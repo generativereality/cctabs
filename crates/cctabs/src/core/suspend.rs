@@ -35,7 +35,8 @@ use crate::core::codex::{codex_args, is_codex_command, CodexArgs, Engine};
 use crate::core::config::home_dir;
 use crate::core::session::pjoin;
 use crate::core::session_status::{is_suspended, Placeholder, SuspendSignals, SUSPEND_MARKER};
-use crate::core::shell::{shell_quote_arg, TabShell};
+use crate::core::resume_report::{asleep_line, clear_line, watched_line};
+use crate::core::shell::{resolve_tab_shell, shell_quote_arg, TabShell};
 use crate::types::PermissionMode;
 
 /// Token at the head of every placeholder's command line.
@@ -198,6 +199,8 @@ pub struct PlaceholderSpec {
     pub detail: Option<String>,
     /// Registry file the placeholder deletes when it wakes.
     pub record_file: String,
+    /// This program's path, where the terminal takes a resume report (core/resume_report.rs).
+    pub reporter: Option<String>,
 }
 
 /// The `claude` line a woken placeholder runs. Pure.
@@ -253,19 +256,36 @@ pub fn placeholder_body(spec: &PlaceholderSpec) -> String {
         Some(d) => format!("{} · {d}", spec.name),
         None => spec.name.clone(),
     };
-    [
-        format!("true {PLACEHOLDER_TAG} {}", spec.session_id),
+    let claude = placeholder_claude_line(spec);
+    // Where the terminal can bring a tab back after a restart: asleep while it waits, on its conversation once woken.
+    let (asleep, woken, line) = match spec.reporter.as_deref() {
+        None => (None, None, claude),
+        Some(exe) => {
+            let shell = resolve_tab_shell();
+            let line = if spec.engine == Some(Engine::Codex) { claude } else { watched_line(exe, &shell, &claude) };
+            (Some(asleep_line(exe, &spec.session_id)), Some(clear_line(exe)), line)
+        }
+    };
+    let parts = [
+        Some(format!("true {PLACEHOLDER_TAG} {}", spec.session_id)),
+        asleep,
         // Clear the visible screen (not the scrollback): a placeholder typed into an existing shell otherwise sits
         // under a screenful of its own echo.
-        r"printf '\033[H\033[2J'".to_string(),
-        format!("printf {} {}", q(&format!(r"\n  {SUSPEND_MARKER} — %s\n    press Enter to resume\n")), q(&headline)),
-        "trap 'true' INT".to_string(),
-        "read cctabs_wake".to_string(),
-        "trap - INT".to_string(),
-        format!("rm -f {}", q(&spec.record_file)),
-        format!("printf {} {} \"$cctabs_wake\"", q(r"\n▶ cctabs: resuming %s (%s)\n"), q(&spec.name)),
-        format!("cd {} && {}", q(&spec.dir), placeholder_claude_line(spec)),
-    ]
+        Some(r"printf '\033[H\033[2J'".to_string()),
+        Some(format!("printf {} {}", q(&format!(r"\n  {SUSPEND_MARKER} — %s\n    press Enter to resume\n")), q(&headline))),
+        Some("trap 'true' INT".to_string()),
+        Some("read cctabs_wake".to_string()),
+        Some("trap - INT".to_string()),
+        Some(format!("rm -f {}", q(&spec.record_file))),
+        woken,
+        Some(format!("printf {} {} \"$cctabs_wake\"", q(r"\n▶ cctabs: resuming %s (%s)\n"), q(&spec.name))),
+        Some(match spec.reporter {
+            // Two commands: the watcher, then Claude.
+            Some(_) => format!("cd {} && {{ {line}; }}", q(&spec.dir)),
+            None => format!("cd {} && {line}", q(&spec.dir)),
+        }),
+    ];
+    parts.into_iter().flatten().collect::<Vec<_>>()
     .join("; ")
 }
 

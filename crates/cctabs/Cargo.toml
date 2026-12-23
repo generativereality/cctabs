@@ -24,6 +24,7 @@ base64 = "0.22"
 getrandom = "0.2"
 flate2 = "1"
 tar = "0.4"
+sha2 = "0.10"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

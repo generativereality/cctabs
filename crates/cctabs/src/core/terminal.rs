@@ -8,6 +8,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use crate::core::herdr::herdr_server_responds;
+use crate::core::herdr_app::herdr_app_responds;
 use crate::core::orca::orca_runtime_responds;
 use crate::core::tabby::{tabby_host, tabby_port};
 
@@ -17,7 +18,7 @@ pub enum KnownTerminal {
     Tabby,
     Orca,
     Herdr,
-    /// The new Herdr desktop app (herdr-core, `hc`): recognised so the error can name it, not driven.
+    /// The Herdr desktop app (herdr-core, `hc`), a separate program from Herdr TUI.
     HerdrApp,
     Iterm2,
     Ghostty,
@@ -133,9 +134,9 @@ pub fn detect_terminal() -> KnownTerminal {
     if prog == "Orca" {
         return KnownTerminal::Orca;
     }
-    // The new Herdr app is a separate program from Herdr TUI: its terminals live in herdr-core (`hc`), which presents
-    // itself as Ghostty and exports HC_TERMINAL_ID. The `herdr` command cctabs drives sees none of them, so it is named
-    // rather than reported as Ghostty. Ahead of HERDR_ENV, which leaks in when the core was started from a TUI pane.
+    // The Herdr app is a separate program from Herdr TUI: its terminals live in herdr-core (`hc`), which presents
+    // itself as Ghostty and exports HC_TERMINAL_ID. Ahead of HERDR_ENV, which leaks in when the core was started from a
+    // TUI pane.
     if prog == "ghostty" && env_set("HC_TERMINAL_ID") {
         return KnownTerminal::HerdrApp;
     }
@@ -200,7 +201,11 @@ pub fn resolve_terminal() -> KnownTerminal {
     }
     // Then Herdr: its server answers `herdr workspace list` (the default session, or the one HERDR_SESSION names).
     if herdr_server_responds() {
-        KnownTerminal::Herdr
+        return KnownTerminal::Herdr;
+    }
+    // Last the Herdr app: its open window answers `herdr-app status`. Not `hc`, which would start a core to answer.
+    if herdr_app_responds() {
+        KnownTerminal::HerdrApp
     } else {
         KnownTerminal::Unknown
     }
@@ -241,24 +246,17 @@ fn unsupported_terminal_lines(terminal: KnownTerminal) -> Vec<String> {
 
     let mut lines: Vec<String> = vec![
         String::new(),
-        "  cctabs requires Tabby, Orca or Herdr TUI.".into(),
+        "  cctabs requires Tabby, Orca, Herdr TUI or the Herdr app.".into(),
         format!("  You appear to be running in: {name}"),
         String::new(),
     ];
-    if terminal == KnownTerminal::HerdrApp {
-        lines.extend([
-            "  cctabs works in Herdr TUI (the `herdr` command), not in the Herdr app yet.".into(),
-            "  They are two programs and don't share agents, so cctabs can't see the app's tabs.".into(),
-            String::new(),
-        ]);
-    }
     lines.extend([
         "  Option 1 — Switch to a supported terminal:".into(),
         "    Tabby: brew install --cask tabby".into(),
         "           cctabs install-tabby-plugin   # run this from inside a Tabby tab".into(),
         "    Orca:  https://onorca.dev — nothing to install on the cctabs side".into(),
         "    Herdr TUI: https://herdr.dev/tui — runs inside the terminal you have; nothing to install on the cctabs side".into(),
-        "               (the `herdr` command, not the Herdr app)".into(),
+        "    Herdr app: https://herdr.dev — the desktop app; nothing to install on the cctabs side".into(),
         "    https://cctabs.com/guide/getting-started".into(),
         String::new(),
         format!("  Option 2 — Add {name} support (one adapter file, PRs welcome):"),
@@ -401,11 +399,12 @@ pub(crate) mod tests {
 
     // Env keys detect_terminal()/resolve_terminal() read. We snapshot + wipe them before each test so the host's real
     // terminal doesn't leak into assertions.
-    const ENV_KEYS: [&str; 13] = [
+    const ENV_KEYS: [&str; 14] = [
         "HC_TERMINAL_ID",
         "HERDR_ENV",
         "HERDR_SESSION",
         "CCTABS_HERDR_BIN",
+        "CCTABS_HERDR_APP_BIN",
         "CCTABS_TERMINAL",
         "CCTABS_BACKEND",
         "TERM_PROGRAM",
@@ -524,14 +523,11 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn unsupported_message_says_herdr_tui_and_explains_the_app() {
-        let app = unsupported_terminal_lines(KnownTerminal::HerdrApp).join("\n");
-        assert!(app.contains("https://herdr.dev/tui"));
-        assert!(app.contains("You appear to be running in: Herdr app"));
-        assert!(app.contains("not in the Herdr app yet"));
+    fn unsupported_message_names_both_herdrs() {
         let other = unsupported_terminal_lines(KnownTerminal::Iterm2).join("\n");
-        assert!(other.contains("Tabby, Orca or Herdr TUI"));
-        assert!(!other.contains("don't share agents"));
+        assert!(other.contains("Tabby, Orca, Herdr TUI or the Herdr app"));
+        assert!(other.contains("https://herdr.dev/tui"));
+        assert!(other.contains("https://herdr.dev — the desktop app"));
         assert!(other.contains("crates/cctabs/src/core/iterm2.rs"));
     }
 
@@ -558,6 +554,7 @@ pub(crate) mod tests {
         let orca_saved = std::env::var("CCTABS_ORCA_BIN").ok();
         e.set("CCTABS_ORCA_BIN", "/nonexistent/orca"); // and no Orca runtime either
         e.set("CCTABS_HERDR_BIN", "/nonexistent/herdr"); // nor a Herdr server
+        e.set("CCTABS_HERDR_APP_BIN", "/nonexistent/herdr-app"); // nor the Herdr app
         let r = resolve_terminal();
         match orca_saved {
             Some(v) => std::env::set_var("CCTABS_ORCA_BIN", v),

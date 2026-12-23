@@ -81,6 +81,7 @@ pub fn open_harness_session(opts: &OpenHarnessOptions) -> Result<String> {
         after_active: opts.after_active,
         color: opts.color.clone(),
         background: opts.background,
+        workspace: None,
     });
     let Some(open) = open else {
         bail!("{label} tabs need a backend that opens a tab with a command (Tabby with its plugin, or Orca).");

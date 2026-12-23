@@ -14,6 +14,7 @@ pub mod install_tabby_plugin;
 pub mod key;
 pub mod list;
 pub mod manifest;
+pub mod move_cmd;
 pub mod new;
 pub mod profile_copy;
 pub mod rename;
@@ -55,6 +56,7 @@ pub fn registry() -> Vec<(&'static str, Command)> {
         ("restore", restore::COMMAND),
         ("manifest", manifest::COMMAND),
         ("restart", restart::COMMAND),
+        ("move", move_cmd::COMMAND),
         ("restart-app", restart_tabby::RESTART_APP),
         ("restart-tabby", restart_tabby::RESTART_TABBY),
         ("prepare-reboot", restart_tabby::PREPARE_REBOOT),

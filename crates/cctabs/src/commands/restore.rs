@@ -21,6 +21,7 @@ use std::time::{Duration, Instant};
 use anyhow::Result;
 
 use crate::cli::{Arg, Command, Ctx};
+use crate::core::resume_report::typed_line;
 use crate::core::account_question::account_question;
 use crate::core::adapter::{require_adapter, AdapterMethod, TerminalAdapter};
 use crate::core::backends::{launch_env_for, resolve_backend};
@@ -228,8 +229,13 @@ fn run(ctx: &Ctx) -> Result<()> {
         if pending.is_some() && !dry_run {
             let failed = report.as_ref().map_or(0, |r| r.outcomes.iter().filter(|o| **o == RestoreOutcome::Failed).count());
             // The fleet is back: make sure it is the window in front (macOS).
-            if cfg!(target_os = "macos") {
-                let app = if detect_terminal() == KnownTerminal::Orca { RestartableApp::Orca } else { RestartableApp::Tabby };
+            let app = match detect_terminal() {
+                KnownTerminal::Orca => Some(RestartableApp::Orca),
+                // Both Herdrs are where the person typed this.
+                KnownTerminal::Herdr | KnownTerminal::HerdrApp => None,
+                _ => Some(RestartableApp::Tabby),
+            };
+            if let Some(app) = app.filter(|_| cfg!(target_os = "macos")) {
                 bring_app_to_front(app, Platform::Darwin);
             }
             if report.is_some() && failed == 0 {
@@ -1308,7 +1314,7 @@ fn execute_plan(
         if let Some(c) = color_for_entry(p, &config) {
             apply_tab_color(adapter, p.tab_id.as_deref().unwrap_or(""), c.as_deref())?;
         }
-        adapter.send_input(p.block_id.as_deref().unwrap_or(""), &(build_resume_command(p, &extra_flags)? + "\r"))?;
+        adapter.send_input(p.block_id.as_deref().unwrap_or(""), &(typed_line(adapter, &build_resume_command(p, &extra_flags)?) + "\r"))?;
         sleep(500);
     }
 

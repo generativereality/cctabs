@@ -7,15 +7,15 @@ description: Install cctabs as a Claude Code plugin or as a single program on it
 
 ## Prerequisites
 
-- **A terminal cctabs supports.** [Orca](https://onorca.dev) and
-  [Herdr TUI](https://herdr.dev/tui) (the `herdr` command, not the Herdr app) need
+- **A terminal cctabs supports.** [Orca](https://onorca.dev),
+  [Herdr TUI](https://herdr.dev/tui) and the [Herdr app](https://herdr.dev) need
   nothing extra: cctabs drives them through their own CLIs. The rest of this page uses Tabby, which needs a companion plugin.
 - **[Tabby](https://tabby.sh)** with the
   [`tabby-cctabs`](https://www.npmjs.com/package/tabby-cctabs) plugin installed.
   It stays responsive with many open tabs and is fast on tab creation and
   scrollback reads, which matters once Claude is orchestrating 10+ sessions.
   Tabby runs on macOS, Linux, and Windows; cctabs is tested on **macOS** and
-  **Windows 11**, and on Linux in Herdr TUI. Tabby on Linux hasn't been tried yet, but the
+  **Windows 11**, and on Linux in both Herdrs. Tabby on Linux hasn't been tried yet, but the
   plugin format is portable, so it might Just Work. If you hit issues on another platform or
   want a new terminal supported, point Claude Code at
   [the repo](https://github.com/generativereality/cctabs), share the

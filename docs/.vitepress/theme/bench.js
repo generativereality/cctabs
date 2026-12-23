@@ -15,7 +15,7 @@ export const CHARTS = [
     key: 'mem',
     tab: 'Memory',
     title: 'Memory beside 5 idle Claude Code sessions',
-    say: 'What each tool adds, Claude Code itself left out. cctabs adds nothing between commands and runs in the terminal you already have (Tabby, Orca or Herdr TUI).',
+    say: 'What each tool adds, Claude Code itself left out. cctabs adds nothing between commands and runs in the terminal you already have (Tabby, Orca, Herdr TUI or the Herdr app; in that last one, a 6 MB helper per tab brings the tab back after a restart).',
     values: { cctabs: 0, herdr: 27, squad: 33, herdrApp: 166, orca: 927 },
     notes: { cctabs: 'peaks at 18 MB', orca: '+ 61 MB shells' },
   },

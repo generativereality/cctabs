@@ -194,6 +194,12 @@ pub fn build_manifest(rows: &[SessionRow], opts: &ManifestOptions) -> ManifestRe
         // match (a leftover tab carrying the session's old name) and must not be restored onto a live session.
         let owners: Vec<usize> =
             group.iter().copied().filter(|&i| kept[i].codex_pid.or(kept[i].claude_pid).is_some_and(|p| live.contains(&p))).collect();
+        // `profile-copy` gives another account a copy of a conversation under the same id. Each running on its own
+        // account, they are two conversations, not one claimed twice.
+        let accounts: HashSet<Option<&str>> = group.iter().map(|&i| kept[i].config_dir.as_deref()).collect();
+        if accounts.len() == group.len() && group.iter().all(|&i| kept[i].claude_pid.is_some()) {
+            continue;
+        }
         if owners.len() == 1 {
             let owner = owners[0];
             for &i in group {
@@ -439,6 +445,17 @@ mod tests {
             serde_json::json!({ "name": "alpha", "dir": "/work/alpha", "session_id": S1, "backend": "work", "config_dir": "/cfg", "permission_mode": "plan", "color": "#0275d8" })
         );
         assert!(r.problems.is_empty());
+    }
+
+    #[test]
+    fn a_conversation_copied_to_another_account_is_two() {
+        let on = |name: &str, pid: Option<u32>, dir: Option<&str>| SessionRow { claude_pid: pid, config_dir: dir.map(String::from), ..found(name, S1) };
+        let r = build_manifest(&[on("web", Some(4), None), on("web-client", Some(5), Some("/u/.claude-client"))], &opts());
+        assert_eq!(names(&r.entries), ["web", "web-client"]);
+        assert!(r.problems.is_empty());
+        // Not running, nothing says it isn't a stale title match.
+        let r = build_manifest(&[on("web", Some(4), None), on("web-client", None, Some("/u/.claude-client"))], &opts());
+        assert_eq!(r.problems.len(), 2);
     }
 
     #[test]
