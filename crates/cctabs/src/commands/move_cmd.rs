@@ -18,6 +18,7 @@ use crate::core::adapter::{NewBlock, TerminalAdapter};
 use crate::core::backends::launch_env_for;
 use crate::core::claude_procs::{claude_procs_of, descendants_of, live_session_of, live_session_pids, read_process_table, registered_session_of};
 use crate::core::codex::Engine;
+use crate::core::config_dirs::default_config_root;
 use crate::core::fleet_manifest::{ManifestEntry, ManifestResult, Severity};
 use crate::core::fleet_state::{fleet_dir, stamped_manifest_path};
 use crate::core::herdr::{herdr_server_responds, HerdrAdapter};
@@ -212,6 +213,7 @@ fn confirm(there: &dyn TerminalAdapter, tab_id: &str, t: &Traveller) -> Result<(
     let deadline = Instant::now() + Duration::from_millis(START_MS);
     let mut up: Option<(u32, Instant)> = None;
     let mut seen = String::from("no Claude started in it");
+    let mut bare_since: Option<Instant> = None;
     while Instant::now() < deadline {
         let shell = there.blocks_list()?.into_iter().find(|b| b.tabid == tab_id).and_then(|b| b.shell_pid);
         let rows = read_process_table().ok_or_else(|| anyhow!("the process table can't be read"))?;
@@ -228,11 +230,27 @@ fn confirm(there: &dyn TerminalAdapter, tab_id: &str, t: &Traveller) -> Result<(
                 None => {}
             },
             None if up.is_some() => bail!("Claude started and exited again"),
-            None => {}
+            // The tab's shell with nothing under it: the line it was given has run and ended.
+            None => match shell {
+                Some(s) if descendants_of(s, &rows).iter().all(|r| r.pid == s) => {
+                    let since = *bare_since.get_or_insert_with(Instant::now);
+                    if since.elapsed() > Duration::from_secs(8) {
+                        bail!("Claude did not start in it");
+                    }
+                }
+                _ => bare_since = None,
+            },
         }
         sleep(500);
     }
     bail!("{seen}")
+}
+
+/// Whether that Claude runs a copy of the conversation on another account (`cctabs profile-copy`), by where it is
+/// registered.
+fn on_another_account(pid: u32, t: &Traveller) -> bool {
+    let own = t.row.config_dir.clone().unwrap_or_else(default_config_root);
+    registered_session_of(pid, None).is_some() && registered_session_of(pid, Some(&[own])).is_none()
 }
 
 /// Stop the tab's Claude, see it gone, and close the tab. An error leaves the tab open where it was.
@@ -252,7 +270,8 @@ fn leave(here: &dyn TerminalAdapter, t: &Traveller) -> Result<()> {
     if !gone.tab_gone {
         log::warn(format!("{}: its old tab is still open, at a shell; close it by hand", t.row.name));
     }
-    if live_session_pids(&read_process_table().unwrap_or_default()).contains_key(&t.session_id.to_lowercase()) {
+    let live = live_session_pids(&read_process_table().unwrap_or_default());
+    if live.get(&t.session_id.to_lowercase()).is_some_and(|pids| pids.iter().any(|&p| !on_another_account(p, t))) {
         bail!("another Claude is running the same conversation; not starting a second one");
     }
     Ok(())
@@ -365,6 +384,8 @@ fn run(ctx: &Ctx) -> Result<()> {
     std::fs::create_dir_all(fleet_dir())?;
     std::fs::write(&saved, manifest_json(&entries))?;
 
+    log::info(format!("If this is interrupted, `cctabs restore --manifest {saved} --create-missing` brings back what is missing."));
+
     let started = Instant::now();
     let records = read_records(None);
     let mut moved = 0;
@@ -399,7 +420,6 @@ fn run(ctx: &Ctx) -> Result<()> {
     print_stays(&stay);
     log::success(format!("Moved {} to {} in {}s.", tabs(moved), to.display_name(), started.elapsed().as_secs()));
     if moved < go.len() {
-        log::info(format!("The list as it was: {saved}"));
         std::process::exit(1);
     }
     Ok(())

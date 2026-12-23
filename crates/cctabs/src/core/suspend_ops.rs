@@ -800,8 +800,10 @@ pub fn wake_suspended_tab(adapter: &dyn TerminalAdapter, t: &WakeTarget, timeout
     let mut dialog_passes = 0;
     while Instant::now() < deadline {
         // Codex redraws its placeholder by diffs, so the PTY log loses it. Only read the current screen after THIS
-        // wake's nonce/process evidence.
-        let tail = if codex && (view.seen() || launched() == Some(true)) {
+        // wake's nonce/process evidence. The same where a terminal shows only its screen: a Claude that took all of it
+        // has wiped the nonce, and its process is the evidence.
+        let by_process = !view.seen() && adapter.implements(AdapterMethod::ScreenText) && launched() == Some(true);
+        let tail = if by_process || (codex && (view.seen() || launched() == Some(true))) {
             read_tab(adapter, &t.block_id, 60)
         } else {
             view.scrollback(&t.block_id, 60)
