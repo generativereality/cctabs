@@ -399,7 +399,7 @@ pub(crate) mod tests {
 
     // Env keys detect_terminal()/resolve_terminal() read. We snapshot + wipe them before each test so the host's real
     // terminal doesn't leak into assertions.
-    const ENV_KEYS: [&str; 13] = [
+    const ENV_KEYS: [&str; 14] = [
         "HC_TERMINAL_ID",
         "HERDR_ENV",
         "HERDR_SESSION",

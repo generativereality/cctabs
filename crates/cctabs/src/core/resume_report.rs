@@ -8,11 +8,13 @@
 //! the flags and environment of the tab, the account's CLAUDE_CONFIG_DIR among them. `/clear` and `/resume` move a
 //! Claude to another conversation; the watcher sees that and reports again. It ends with its Claude.
 //!
-//! The report names the CLAUDE process as its owner, not the tab's shell: quit Claude and the report goes with it, so
-//! a tab left at a shell comes back as a shell. A suspended tab reports its waiting shell instead, and comes back
-//! asleep.
+//! The report names the watcher as its owner. Quit Claude and the watcher ends, and the report with it, so a tab left
+//! at a shell comes back as a shell. It is not Claude's own process, because herdr-core won't bring a tab back while
+//! the owner still runs: a core restarted at once finds a Claude that takes a second to shut down, and leaves a bare
+//! shell. The watcher ends the moment its terminal is gone, and the returning tab waits for the old Claude instead. A
+//! suspended tab reports its waiting shell, and comes back asleep.
 
-use std::io::Write;
+use std::io::{IsTerminal, Write};
 use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
@@ -30,6 +32,8 @@ use crate::core::transcript::locate_transcript_file;
 
 /// `cctabs __resume-watch <shell pid> <shell> <claude line>`: the watcher. Hidden, never listed in help.
 pub const WATCH_ARG: &str = "__resume-watch";
+/// `cctabs __resume-after <pid>`: wait for a Claude that is still shutting down. Hidden.
+pub const AFTER_ARG: &str = "__resume-after";
 /// `cctabs __resume-asleep <shell pid> <session id>`: one report for a suspended tab.
 pub const ASLEEP_ARG: &str = "__resume-asleep";
 /// `cctabs __resume-clear <shell pid>`: take a report back.
@@ -51,10 +55,11 @@ pub fn self_exe() -> String {
     std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|_| "cctabs".into())
 }
 
-/// `line` with the watcher started ahead of it. The subshell keeps an interactive shell from announcing a job.
+/// `line` with the watcher started ahead of it: a child of the tab's shell, which the terminal requires of an owner.
+/// Job control is off for just that, so an interactive shell doesn't announce it.
 pub fn watched_line(exe: &str, shell: &TabShell, line: &str) -> String {
     let q = shell_quote_arg;
-    format!("( {} {WATCH_ARG} $$ {} {} </dev/null >/dev/null 2>&1 & ); {line}", q(exe), q(&shell.command), q(line))
+    format!("set +m; {{ {} {WATCH_ARG} $$ {} {} </dev/null >/dev/null 2>&1 & }} 2>/dev/null; set -m; {line}", q(exe), q(&shell.command), q(line))
 }
 
 /// The part a suspended tab's body runs while it waits.
@@ -118,11 +123,23 @@ fn sleep(ms: u64) {
     std::thread::sleep(Duration::from_millis(ms));
 }
 
+/// How often the watcher looks whether its terminal and its Claude are still there. Less than a core takes to restart.
+const LOOK_MS: u64 = 200;
+
+fn wait_gone(pid: u32) {
+    let deadline = Instant::now() + Duration::from_secs(15);
+    // After a reboot the number can belong to anything; only a Claude is waited for.
+    while Instant::now() < deadline && pid_alive(pid) && claude_procs_of(&read_process_table().unwrap_or_default()).iter().any(|c| c.pid == pid) {
+        sleep(200);
+    }
+}
+
 fn watch(shell_pid: u32, shell: &TabShell, line: &str) {
+    let Ok(tty) = std::fs::OpenOptions::new().write(true).open("/dev/tty") else { return };
     // The Claude beneath this tab's shell. A loaded machine can take a while to start one.
     let deadline = Instant::now() + Duration::from_secs(180);
     let claude = loop {
-        if !pid_alive(shell_pid) || Instant::now() > deadline {
+        if !tty.is_terminal() || !pid_alive(shell_pid) || Instant::now() > deadline {
             return;
         }
         let rows = read_process_table().unwrap_or_default();
@@ -135,7 +152,14 @@ fn watch(shell_pid: u32, shell: &TabShell, line: &str) {
     let launched = session_in_line(line);
     let started = Instant::now();
     let mut said: Option<(String, Instant, bool)> = None;
-    while pid_alive(claude) {
+    let mut looked: Option<Instant> = None;
+    while tty.is_terminal() && pid_alive(claude) {
+        let every = Duration::from_millis(if said.is_some() { 2000 } else { 500 });
+        if looked.is_some_and(|at| at.elapsed() < every) {
+            sleep(LOOK_MS);
+            continue;
+        }
+        looked = Some(Instant::now());
         let on = registered_session_of(claude, None)
             // A conversation with nothing in it yet can't be resumed; until it can, the last one stands.
             .filter(|id| said.as_ref().is_some_and(|(s, ..)| s == id) || has_transcript(id))
@@ -147,14 +171,14 @@ fn watch(shell_pid: u32, shell: &TabShell, line: &str) {
             };
             if due {
                 let again = said.as_ref().is_some_and(|(s, ..)| *s == id);
-                let back = watched_line(&self_exe(), shell, &line_resuming(line, &id));
+                let exe = self_exe();
+                let back = format!("{} {AFTER_ARG} {claude}; {}", shell_quote_arg(&exe), watched_line(&exe, shell, &line_resuming(line, &id)));
                 let argv: Vec<String> = std::iter::once(shell.command.clone()).chain(tab_launch_argv(shell, &back)).collect();
-                if send(claude, &argv_field(&argv)) {
+                if send(std::process::id(), &argv_field(&argv)) {
                     said = Some((id, Instant::now(), again));
                 }
             }
         }
-        sleep(if said.is_some() { 2000 } else { 500 });
     }
 }
 
@@ -168,6 +192,7 @@ pub fn run_hidden(argv: &[String]) -> Option<i32> {
     let pid = arg(1).parse::<u32>().ok();
     match (arg(0), pid) {
         (WATCH_ARG, Some(pid)) => watch(pid, &TabShell { command: arg(2).into(), posix: true }, arg(3)),
+        (AFTER_ARG, Some(pid)) => wait_gone(pid),
         (ASLEEP_ARG, Some(pid)) => {
             send(pid, &argv_field(&[self_exe(), SLEEP_ARG.into(), arg(2).into()]));
         }
@@ -175,7 +200,7 @@ pub fn run_hidden(argv: &[String]) -> Option<i32> {
             send(pid, "clear=1");
         }
         (SLEEP_ARG, _) => return Some(crate::core::suspend_ops::run_sleep(arg(1))),
-        (WATCH_ARG | ASLEEP_ARG | CLEAR_ARG, None) => return Some(2),
+        (WATCH_ARG | AFTER_ARG | ASLEEP_ARG | CLEAR_ARG, None) => return Some(2),
         _ => return None,
     }
     Some(0)
@@ -224,7 +249,7 @@ mod tests {
         let line = watched_line("/opt/my tools/cctabs", &sh, "claude --name \"it's\"");
         assert_eq!(
             line,
-            r#"( '/opt/my tools/cctabs' __resume-watch $$ '/bin/zsh' 'claude --name "it'\''s"' </dev/null >/dev/null 2>&1 & ); claude --name "it's""#
+            r#"set +m; { '/opt/my tools/cctabs' __resume-watch $$ '/bin/zsh' 'claude --name "it'\''s"' </dev/null >/dev/null 2>&1 & } 2>/dev/null; set -m; claude --name "it's""#
         );
     }
 }
