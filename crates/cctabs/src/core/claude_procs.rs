@@ -280,6 +280,8 @@ pub fn own_claude_proc(rows: &[ProcRow], self_pid: u32) -> Option<ClaudeProc> {
 /// How long the process list may take. On a Mac at load 750 one `ps` took up to a second; one that hasn't answered
 /// after this is stuck (23 Dec 2026: no `ps` on the machine answered for about 15 minutes, and cctabs waited with it).
 pub const PS_LIMIT: Duration = Duration::from_secs(20);
+/// The limit right after a `ps` that didn't answer, until one does.
+const PS_LIMIT_AGAIN: Duration = Duration::from_secs(3);
 
 /// Run a command and collect its stdout as text, giving it up after `timeout`. `None` when it could not start or did
 /// not answer in time; the exit status is returned with the output.
@@ -295,7 +297,9 @@ fn run_capture(bin: &str, args: &[&str], timeout: Duration) -> Option<(Option<i3
 /// process list, or stop where going on could put a second Claude on a conversation.
 pub fn run_ps(args: &[&str]) -> RunOutput {
     static SAID: Once = Once::new();
-    let r = run_captured("ps", args, None, Some(PS_LIMIT));
+    // One long wait is enough: a command asks several times, and would add 20 seconds for each.
+    let limit = if PS_SILENT.load(Ordering::Relaxed) { PS_LIMIT_AGAIN } else { PS_LIMIT };
+    let r = run_captured("ps", args, None, Some(limit));
     let silent = r.error_code.as_deref() == Some("ETIMEDOUT");
     PS_SILENT.store(silent, Ordering::Relaxed);
     if silent {
@@ -312,6 +316,15 @@ static PS_SILENT: AtomicBool = AtomicBool::new(false);
 /// container) gives an empty list, as it always did.
 pub fn rows_or_unknown(rows: Option<Vec<ProcRow>>) -> Option<Vec<ProcRow>> {
     unknown_unless_absent(rows, cfg!(windows) || PS_SILENT.load(Ordering::Relaxed))
+}
+
+/// Why there is no process list, for a command that can't go on without one.
+pub fn no_process_list() -> &'static str {
+    if PS_SILENT.load(Ordering::Relaxed) {
+        "it did not answer. Try again in a while"
+    } else {
+        "there is none on this platform"
+    }
 }
 
 fn unknown_unless_absent(rows: Option<Vec<ProcRow>>, silent: bool) -> Option<Vec<ProcRow>> {
