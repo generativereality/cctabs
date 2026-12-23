@@ -14,10 +14,9 @@
 //! why argv is a fallback for an id the transcripts could not resolve, never an override of one they did.
 
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::io::Read;
-use std::process::{Command, Stdio};
-use std::sync::LazyLock;
-use std::time::{Duration, Instant};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{LazyLock, Once};
+use std::time::Duration;
 
 use regex::Regex;
 use serde_json::Value;
@@ -25,6 +24,8 @@ use serde_json::Value;
 use crate::core::codex::{command_words, is_codex_command};
 use crate::core::config_dirs::list_claude_config_dirs;
 use crate::core::session::pjoin;
+use crate::core::terminal::{run_captured, RunOutput};
+use crate::log;
 
 /// One row of the process table.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -276,36 +277,55 @@ pub fn own_claude_proc(rows: &[ProcRow], self_pid: u32) -> Option<ClaudeProc> {
     None
 }
 
-/// Run a command and collect its stdout as text, killing it after `timeout`. `None` when it could not start; the
-/// exit status is returned with the output (`None` when it was killed).
-fn run_capture(cmd: &mut Command, timeout: Option<Duration>) -> Option<(Option<i32>, String)> {
-    cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
-    let mut child = cmd.spawn().ok()?;
-    let mut stdout = child.stdout.take()?;
-    let reader = std::thread::spawn(move || {
-        let mut buf = Vec::new();
-        let _ = stdout.read_to_end(&mut buf);
-        buf
-    });
-    let status = match timeout {
-        None => child.wait().ok(),
-        Some(t) => {
-            let deadline = Instant::now() + t;
-            loop {
-                match child.try_wait() {
-                    Ok(Some(s)) => break Some(s),
-                    Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(10)),
-                    _ => {
-                        let _ = child.kill();
-                        let _ = child.wait();
-                        break None;
-                    }
-                }
-            }
-        }
-    };
-    let out = reader.join().unwrap_or_default();
-    Some((status.and_then(|s| s.code()), String::from_utf8_lossy(&out).to_string()))
+/// How long the process list may take. On a Mac at load 750 one `ps` took up to a second; one that hasn't answered
+/// after this is stuck (23 Dec 2026: no `ps` on the machine answered for about 15 minutes, and cctabs waited with it).
+pub const PS_LIMIT: Duration = Duration::from_secs(20);
+
+/// Run a command and collect its stdout as text, giving it up after `timeout`. `None` when it could not start or did
+/// not answer in time; the exit status is returned with the output.
+fn run_capture(bin: &str, args: &[&str], timeout: Duration) -> Option<(Option<i32>, String)> {
+    let r = run_captured(bin, args, None, Some(timeout));
+    if r.error.is_some() {
+        return None;
+    }
+    Some((r.status, r.stdout))
+}
+
+/// `ps`, given up after [`PS_LIMIT`]. A `ps` that doesn't answer is said once per run: the callers go on without the
+/// process list, or stop where going on could put a second Claude on a conversation.
+pub fn run_ps(args: &[&str]) -> RunOutput {
+    static SAID: Once = Once::new();
+    let r = run_captured("ps", args, None, Some(PS_LIMIT));
+    let silent = r.error_code.as_deref() == Some("ETIMEDOUT");
+    PS_SILENT.store(silent, Ordering::Relaxed);
+    if silent {
+        SAID.call_once(|| log::warn(ps_silent()));
+    }
+    r
+}
+
+/// Whether the last `ps` was given up on.
+static PS_SILENT: AtomicBool = AtomicBool::new(false);
+
+/// For a caller about to start or close something on the strength of what is NOT running: `None` when the process list
+/// exists but did not answer, which must never be read as "nothing is running". A computer without `ps` (a bare Linux
+/// container) gives an empty list, as it always did.
+pub fn rows_or_unknown(rows: Option<Vec<ProcRow>>) -> Option<Vec<ProcRow>> {
+    unknown_unless_absent(rows, cfg!(windows) || PS_SILENT.load(Ordering::Relaxed))
+}
+
+fn unknown_unless_absent(rows: Option<Vec<ProcRow>>, silent: bool) -> Option<Vec<ProcRow>> {
+    match rows {
+        None if !silent => Some(vec![]),
+        r => r,
+    }
+}
+
+fn ps_silent() -> String {
+    format!(
+        "This computer's list of running programs (`ps`) did not answer within {}s, so cctabs can't tell which Claude runs in which tab.",
+        PS_LIMIT.as_secs()
+    )
 }
 
 /// JS `Date.parse` of `ps -o lstart=` output (`Mon Dec 14 10:00:00 2026`), read as local time.
@@ -325,28 +345,21 @@ fn parse_lstart(s: &str) -> Option<i64> {
 pub fn read_process_table() -> Option<Vec<ProcRow>> {
     if cfg!(windows) {
         let script = "[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding; @(Get-CimInstance Win32_Process | ForEach-Object { [pscustomobject]@{ pid=$_.ProcessId; ppid=$_.ParentProcessId; command=$(if ($_.CommandLine) {$_.CommandLine} else {$_.Name}); startedAt=$(if ($_.CreationDate) {$_.CreationDate.ToUniversalTime().ToString('o')} else {$null}) } }) | ConvertTo-Json -Compress";
-        let mut cmd = Command::new("powershell.exe");
-        cmd.args(["-NoProfile", "-NonInteractive", "-Command", script]);
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            cmd.creation_flags(CREATE_NO_WINDOW);
-        }
-        let (status, stdout) = run_capture(&mut cmd, Some(Duration::from_millis(15_000)))?;
+        let (status, stdout) =
+            run_capture("powershell.exe", &["-NoProfile", "-NonInteractive", "-Command", script], Duration::from_millis(15_000))?;
         if status != Some(0) {
             return None;
         }
         return parse_windows_processes(&stdout).ok();
     }
-    let (status, stdout) = run_capture(Command::new("ps").args(["-Aww", "-o", "pid=,ppid=,command="]), None)?;
-    if status != Some(0) || stdout.is_empty() {
+    let r = run_ps(&["-Aww", "-o", "pid=,ppid=,command="]);
+    if r.status != Some(0) || r.stdout.is_empty() {
         return None;
     }
-    let mut rows = parse_process_table(&stdout);
+    let mut rows = parse_process_table(&r.stdout);
     for row in rows.iter_mut().filter(|p| is_codex_command(&p.command)) {
         let pid = row.pid.to_string();
-        if let Some((_, start)) = run_capture(Command::new("ps").args(["-p", &pid, "-o", "lstart="]), Some(Duration::from_millis(2000))) {
+        if let Some((_, start)) = run_capture("ps", &["-p", &pid, "-o", "lstart="], Duration::from_millis(2000)) {
             if let Some(date) = parse_lstart(start.trim()) {
                 row.started_at = Some(date);
             }
@@ -358,10 +371,7 @@ pub fn read_process_table() -> Option<Vec<ProcRow>> {
 
 /// The `n…` line of `lsof -Fn` output, without its `n`.
 fn lsof_name(pid: u32, fd: &str) -> Option<String> {
-    let (_, out) = run_capture(
-        Command::new("lsof").args(["-a", "-p", &pid.to_string(), "-d", fd, "-Fn"]),
-        Some(Duration::from_millis(2000)),
-    )?;
+    let (_, out) = run_capture("lsof", &["-a", "-p", &pid.to_string(), "-d", fd, "-Fn"], Duration::from_millis(2000))?;
     out.split('\n').find(|l| l.starts_with('n')).map(|l| l[1..].to_string())
 }
 
@@ -398,12 +408,11 @@ pub fn read_own_process_table() -> Option<Vec<ProcRow>> {
     {
         // SAFETY: getuid has no preconditions and cannot fail.
         let uid = unsafe { libc::getuid() };
-        let (status, stdout) =
-            run_capture(Command::new("ps").args(["-ww", "-U", &uid.to_string(), "-o", "pid=,ppid=,command="]), None)?;
-        if status != Some(0) || stdout.is_empty() {
+        let r = run_ps(&["-ww", "-U", &uid.to_string(), "-o", "pid=,ppid=,command="]);
+        if r.status != Some(0) || r.stdout.is_empty() {
             return None;
         }
-        Some(parse_process_table(&stdout))
+        Some(parse_process_table(&r.stdout))
     }
     #[cfg(not(unix))]
     {
@@ -695,6 +704,14 @@ garbage line
         assert_eq!(rows[0].pid, 10);
         assert_eq!(rows[0].started_at, crate::core::restore_age::js_date_parse("2026-10-01T09:00:00Z"));
         assert_eq!(parse_windows_processes("{\"pid\":5,\"ppid\":1,\"command\":\"x\"}").unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_silent_process_list_is_unknown_and_a_missing_one_is_empty() {
+        assert_eq!(unknown_unless_absent(None, true), None);
+        assert_eq!(unknown_unless_absent(None, false), Some(vec![]));
+        let rows = vec![ProcRow { pid: 1, ..Default::default() }];
+        assert_eq!(unknown_unless_absent(Some(rows.clone()), true), Some(rows));
     }
 
     #[test]

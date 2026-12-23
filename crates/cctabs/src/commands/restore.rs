@@ -25,7 +25,7 @@ use crate::core::resume_report::typed_line;
 use crate::core::account_question::account_question;
 use crate::core::adapter::{require_adapter, AdapterMethod, TerminalAdapter};
 use crate::core::backends::{launch_env_for, resolve_backend};
-use crate::core::claude_procs::{live_session_pids, read_process_table, ProcRow, ProcTab};
+use crate::core::claude_procs::{live_session_pids, read_process_table, rows_or_unknown, ProcRow, ProcTab};
 use crate::core::codex::{codex_status, CodexArgs, Engine};
 use crate::core::codex_sessions::{codex_live_session_pids, match_codex_tabs, read_codex_sessions, CodexSession};
 use crate::core::colors::{apply_tab_color, resolve_color_preference};
@@ -346,7 +346,19 @@ pub type SpawnSession<'a> = &'a (dyn Fn(&OpenSessionOptions) -> Result<String> +
 /// when a scan found no tabs to restore. See [`run_restore_with`].
 pub fn run_restore(req: &RestoreRequest) -> Result<Option<RestoreReport>> {
     let adapter = require_adapter();
-    run_restore_with(req, adapter.as_ref(), &open_session)
+    // Read once for planning: which sessions a live Claude is already running.
+    let proc_rows = read_process_table();
+    let known = rows_or_unknown(proc_rows.clone()).is_some();
+    refuse_blind(req.dry_run, known)?;
+    run_restore_with(req, adapter.as_ref(), &open_session, proc_rows)
+}
+
+/// A process list that didn't answer can't say which conversations already run, and a restore could open one twice.
+fn refuse_blind(dry_run: bool, known: bool) -> Result<()> {
+    if !dry_run && !known {
+        anyhow::bail!("Nothing restored: without the list of running programs, a conversation that is already running could be opened a second time. Try again in a while.");
+    }
+    Ok(())
 }
 
 /// The one restore implementation.
@@ -357,15 +369,18 @@ pub fn run_restore(req: &RestoreRequest) -> Result<Option<RestoreReport>> {
 /// `--dry` stops immediately after planning. Planning itself performs no mutations, so a dry run reports exactly the
 /// decisions a real run would act on.
 ///
-/// `adapter` and `spawn_session` are injectable so a whole restore can be exercised against a fake terminal — the
+/// `adapter`, `spawn_session` and the process list are injectable so a whole restore can be exercised against a fake terminal — the
 /// only way to test what it does to a bar without doing it to a real one. (open_session talks to the terminal through
 /// its own adapter lookup, so the fake-terminal test has to be able to replace it too.)
-pub fn run_restore_with(req: &RestoreRequest, adapter: &dyn TerminalAdapter, spawn_session: SpawnSession) -> Result<Option<RestoreReport>> {
+pub fn run_restore_with(
+    req: &RestoreRequest,
+    adapter: &dyn TerminalAdapter,
+    spawn_session: SpawnSession,
+    proc_rows: Option<Vec<ProcRow>>,
+) -> Result<Option<RestoreReport>> {
     let dry_run = req.dry_run;
     let data = adapter.get_all_data()?;
     let current_tab = adapter.current_tab_id()?;
-    // Read once for planning: which sessions a live Claude is already running.
-    let proc_rows = read_process_table();
 
     // Manifest mode restores into the current workspace. The scan restores what it can see.
     let scope_tab_ids: HashSet<String>;
@@ -1904,6 +1919,13 @@ fn shell_quote_env(env: &[(String, String)]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn refuses_to_restore_without_knowing_what_already_runs() {
+        assert!(refuse_blind(false, false).unwrap_err().to_string().contains("Nothing restored"));
+        assert!(refuse_blind(true, false).is_ok()); // --dry changes nothing
+        assert!(refuse_blind(false, true).is_ok());
+    }
     use crate::core::adapter::{NewBlock, WorkspaceMatch};
     use crate::core::config_dirs::default_config_root;
     use crate::core::config_dirs::SessionOrigin;
@@ -2800,13 +2822,13 @@ mod tests {
         let spawn = |o: &OpenSessionOptions| -> Result<String> { Ok(term.add(&o.tab_name)) };
         let adapter = || FakeBarAdapter { bar: &term, current: "coord".into(), reorders: true };
 
-        run_restore_with(&order_req(&dir, &["a1", "a2"], true), &adapter(), &spawn).unwrap();
+        run_restore_with(&order_req(&dir, &["a1", "a2"], true), &adapter(), &spawn, Some(vec![])).unwrap();
         assert_eq!(term.bar(), vec!["coord"]); // a dry run creates nothing
 
-        run_restore_with(&order_req(&dir, &["a1", "a2"], false), &adapter(), &spawn).unwrap();
+        run_restore_with(&order_req(&dir, &["a1", "a2"], false), &adapter(), &spawn, Some(vec![])).unwrap();
         assert_eq!(term.bar(), vec!["coord", "a1", "a2"]);
 
-        run_restore_with(&order_req(&dir, &["b1", "b2"], false), &adapter(), &spawn).unwrap();
+        run_restore_with(&order_req(&dir, &["b1", "b2"], false), &adapter(), &spawn, Some(vec![])).unwrap();
         assert_eq!(term.bar(), vec!["coord", "a1", "a2", "b1", "b2"]);
     }
 
@@ -2827,7 +2849,7 @@ mod tests {
             Ok(term.add(&o.tab_name))
         };
         let adapter = FakeBarAdapter { bar: &term, current: "coord".into(), reorders: false };
-        run_restore_with(&order_req(&dir, &["n1", "n2", "n3"], false), &adapter, &spawn).unwrap();
+        run_restore_with(&order_req(&dir, &["n1", "n2", "n3"], false), &adapter, &spawn, Some(vec![])).unwrap();
         assert_eq!(term.bar(), vec!["coord", "n1", "n2", "n3"]);
     }
 
@@ -2839,7 +2861,7 @@ mod tests {
         let term = FakeBar::new(&["x", "coord", "y"]);
         let spawn = |o: &OpenSessionOptions| -> Result<String> { Ok(term.add(&o.tab_name)) };
         // 'y' already exists and is running; 'n' is new.
-        run_restore_with(&order_req(&dir, &["n", "y"], false), &FakeBarAdapter { bar: &term, current: "coord".into(), reorders: true }, &spawn).unwrap();
+        run_restore_with(&order_req(&dir, &["n", "y"], false), &FakeBarAdapter { bar: &term, current: "coord".into(), reorders: true }, &spawn, Some(vec![])).unwrap();
         assert_eq!(term.bar(), vec!["x", "coord", "y", "n"]);
     }
 

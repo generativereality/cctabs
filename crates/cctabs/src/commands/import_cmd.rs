@@ -16,7 +16,7 @@ use serde::Deserialize;
 
 use crate::cli::{Arg, Command, Ctx};
 use crate::core::backends::{launch_env_for, resolve_backend};
-use crate::core::claude_procs::read_process_table;
+use crate::core::claude_procs::{read_process_table, rows_or_unknown};
 use crate::core::codex_history::{codex_history_files, import_codex_history};
 use crate::core::codex_sessions::{codex_live_session_pids, read_codex_sessions};
 use crate::core::codex_state::{remember_codex, CodexIdentity};
@@ -267,7 +267,9 @@ fn run(ctx: &Ctx) -> anyhow::Result<()> {
                 if dry_run {
                     return Ok(Some(format!("dry-run: would import {} Codex rollout(s) and resume {}", files.len(), entry.session_id)));
                 }
-                if codex_live_session_pids(&read_process_table().unwrap_or_default()).contains_key(&entry.session_id) {
+                let rows = rows_or_unknown(read_process_table())
+                    .ok_or_else(|| anyhow::anyhow!("can't read the list of running programs, so can't tell whether this conversation is already running"))?;
+                if codex_live_session_pids(&rows).contains_key(&entry.session_id) {
                     anyhow::bail!("This Codex conversation is already running; close its tab before importing");
                 }
                 if workspace_query.is_some() {

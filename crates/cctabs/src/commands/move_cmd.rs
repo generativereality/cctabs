@@ -17,7 +17,7 @@ use crate::commands::sessions::tilde_home;
 use crate::commands::manifest::{gather_manifest, manifest_json, GatherOpts};
 use crate::core::adapter::{NewBlock, TerminalAdapter};
 use crate::core::backends::launch_env_for;
-use crate::core::claude_procs::{claude_procs_of, descendants_of, live_session_of, live_session_pids, read_process_table, registered_session_of};
+use crate::core::claude_procs::{claude_procs_of, descendants_of, live_session_of, live_session_pids, read_process_table, registered_session_of, rows_or_unknown};
 use crate::core::codex::Engine;
 use crate::core::config_dirs::default_config_root;
 use crate::core::fleet_manifest::{ManifestEntry, ManifestResult, Severity};
@@ -304,7 +304,13 @@ fn leave(here: &dyn TerminalAdapter, t: &Traveller) -> Result<()> {
     if !gone.tab_gone {
         log::warn(format!("{}: its old tab is still open, at a shell; close it by hand", t.row.name));
     }
-    let live = live_session_pids(&read_process_table().unwrap_or_default());
+    let Some(rows) = rows_or_unknown(read_process_table()) else {
+        bail!(
+            "its old tab is closed, but the list of running programs can't be read, so it was not opened again: `cctabs resume` brings it back, its conversation is {}",
+            t.session_id
+        );
+    };
+    let live = live_session_pids(&rows);
     if live.get(&t.session_id.to_lowercase()).is_some_and(|pids| pids.iter().any(|&p| !on_another_account(p, t))) {
         bail!("another Claude is running the same conversation; not starting a second one");
     }

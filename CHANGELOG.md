@@ -3,6 +3,11 @@
 All notable changes to **cctabs** are listed here. The user-facing version of this
 page lives at [cctabs.com/changelog](https://cctabs.com/changelog).
 
+## Unreleased
+
+- **cctabs no longer waits forever when the computer's list of running programs doesn't answer.** After 20 seconds it says so. `restore`, `move`, `import` and `restart` then stop, or leave the tab closed and name its conversation, instead of risking a second Claude on a conversation that is already running.
+- Releases need one GitHub Mac instead of two: the same machine builds the Apple silicon and the Intel program.
+
 ## 0.11.0 — 2026-12-23
 
 - **cctabs works in the [Herdr app](https://herdr.dev).** `new`, `sessions`, `send`, `transcript`, `rename`, `close`, `suspend`, `wake`, `restore`, `account add`, `new -b` and `profile-copy` work there as in Herdr TUI, on macOS and Linux, with nothing to install. The app's window has to be open for tabs to be opened, renamed or moved. Not tried on Windows yet.
