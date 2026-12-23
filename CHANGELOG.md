@@ -3,6 +3,10 @@
 All notable changes to **cctabs** are listed here. The user-facing version of this
 page lives at [cctabs.com/changelog](https://cctabs.com/changelog).
 
+## Unreleased
+
+- **Herdr TUI: `cctabs new` with a first message no longer says that no turn started when Claude has already answered.** Herdr can miss the first turn of a new tab. cctabs now looks at the screen before it warns: the warning is gone only when the message has left the input box and stands in the conversation. `send` does the same.
+
 ## 0.10.5 — 2026-12-23
 
 - **Herdr TUI: `cctabs send` no longer refuses an empty tab because of Claude's greyed suggestion.** Claude sometimes draws its cursor on the first letter of the suggestion (*Try "fix lint errors"*). cctabs read that letter as an unsent draft, waited a minute and sent nothing.

@@ -479,6 +479,22 @@ pub fn delivery_from_prompt(outcome: &PromptOutcome) -> PromptDelivery {
     }
 }
 
+/// How many times `text` stands on screen as a sent message: a row `❯ <its first line>`. Pure.
+fn times_sent(rows: &[ScreenRow], text: &str) -> usize {
+    let first: String = text.trim_start().lines().next().unwrap_or("").trim_end().chars().take(30).collect();
+    if first.is_empty() {
+        return 0;
+    }
+    rows.iter().filter(|r| r.text.trim_start().strip_prefix('❯').is_some_and(|t| t.trim_start().starts_with(&first))).count()
+}
+
+/// Herdr can report `agent_prompt_stalled` for a turn it did not notice: the first message of a new tab, seen on
+/// every tab on macOS 2026-12-23, with the answers already on screen. The message counts as sent only when the screen
+/// proves it: the input box is empty again, and the message stands in the conversation once more than before. Pure.
+fn sent_unnoticed(before: usize, rows: &[ScreenRow], text: &str) -> bool {
+    matches!(read_input_draft(rows), DraftState::Empty { .. }) && times_sent(rows, text) > before
+}
+
 // ---- the adapter ----
 
 #[derive(Default)]
@@ -806,6 +822,9 @@ impl TerminalAdapter for HerdrAdapter {
                 return Ok(None);
             }
             let pane = self.pane_id_of(block_id)?;
+            let rows = || self.read_screen(block_id, true).map(|s| rows_from_ansi(&s));
+            // Unreadable now: nothing on screen later can count as proof.
+            let before = rows().map_or(usize::MAX, |r| times_sent(&r, text));
             // Herdr gives the agent five seconds to start working before it calls the prompt stalled; a timeout just
             // after that means it is working.
             let outcome = match herdr_async("Sending to a Herdr agent", &["agent", "prompt", &pane, text, "--wait", "--timeout", "7000"], 30_000) {
@@ -815,7 +834,12 @@ impl TerminalAdapter for HerdrAdapter {
                     None => PromptOutcome::Failed { code: None, message: err.to_string() },
                 },
             };
-            Ok(Some(delivery_from_prompt(&outcome)))
+            let mut delivery = delivery_from_prompt(&outcome);
+            if delivery.accepted && !delivery.submitted && rows().is_ok_and(|r| sent_unnoticed(before, &r, text)) {
+                delivery.submitted = true;
+                delivery.detail = "Herdr: sent, seen on screen".into();
+            }
+            Ok(Some(delivery))
         })())
     }
 
@@ -1138,5 +1162,19 @@ mod tests {
         assert_eq!((s.accepted, s.submitted), (true, false));
         let b = delivery_from_prompt(&f("agent_blocked", "a dialog"));
         assert_eq!((b.accepted, b.submitted), (false, false));
+    }
+    #[test]
+    fn a_message_in_the_conversation_counts_as_sent_and_one_left_in_the_box_does_not() {
+        let rule = "─".repeat(40);
+        let screen = |conversation: &str, input: &str| rows_from_ansi(&format!("{conversation}\n{rule}\n❯ {input}\n{rule}\n  ⏵⏵ auto mode on"));
+        let msg = "We picked teal as the button colour. Just confirm.\nSecond line.";
+        let sent = "❯ We picked teal as the button colour. Just confirm.\n  Second line.\n\n⏺ Got it.";
+        assert!(sent_unnoticed(0, &screen(sent, ""), msg));
+        // Still in the box, or gone without a trace.
+        assert!(!sent_unnoticed(0, &screen("", "We picked teal as the button colour. Just confirm."), msg));
+        assert!(!sent_unnoticed(0, &screen("", ""), msg));
+        // The same words sent earlier prove nothing, nor does a screen that could not be read before.
+        assert!(!sent_unnoticed(1, &screen(sent, ""), msg));
+        assert!(!sent_unnoticed(usize::MAX, &screen(sent, ""), msg));
     }
 }
