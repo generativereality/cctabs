@@ -174,7 +174,7 @@ fn run(ctx: &Ctx) -> anyhow::Result<()> {
     let GatheredManifest { result, proc_rows, .. } = gathered?;
 
     if proc_rows.is_none() {
-        log::warn("No process table on this platform — ids come from transcripts only, and the calling session is excluded by session id alone.");
+        log::warn("No process table — ids come from transcripts only, and the calling session is excluded by session id alone.");
     }
     let has_session_env = std::env::var("CLAUDE_CODE_SESSION_ID").is_ok_and(|s| !s.is_empty());
     if !has_session_env && result.excluded.is_empty() && !ctx.flag("include-self") {

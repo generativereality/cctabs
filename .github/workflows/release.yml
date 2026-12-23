@@ -39,8 +39,9 @@ jobs:
       fail-fast: true
       matrix:
         include:
-          - { os: macos-latest,         target: aarch64-apple-darwin,       dir: darwin-arm64, exe: cctabs }
-          - { os: macos-latest,         target: x86_64-apple-darwin,        dir: darwin-x64,   exe: cctabs, cross: true }
+          # One Mac builds both Mac programs: a second Mac job only had to wait for a second free runner, and GitHub
+          # cancels a job that waits 15 minutes for one (0.10.4, 0.10.5 and 0.11.0 all sat on that).
+          - { os: macos-latest,     target: aarch64-apple-darwin,       dir: darwin-arm64, exe: cctabs, intel: true }
           - { os: ubuntu-24.04,     target: x86_64-unknown-linux-musl,  dir: linux-x64,    exe: cctabs, musl: true }
           - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, dir: linux-arm64,  exe: cctabs, musl: true }
           - { os: windows-latest,   target: x86_64-pc-windows-msvc,     dir: win32-x64,    exe: cctabs.exe }
@@ -57,9 +58,7 @@ jobs:
       - name: musl tools
         if: matrix.musl
         run: sudo apt-get update && sudo apt-get install -y musl-tools
-      # Tests run on the runner's own target (an x86_64 Mac build is cross-built on Apple silicon).
       - name: Test
-        if: ${{ !matrix.cross }}
         shell: bash
         run: cargo test -p cctabs --target ${{ matrix.target }}
       - name: Build
@@ -70,12 +69,27 @@ jobs:
         run: |
           mkdir -p "dist/${{ matrix.dir }}"
           cp "target/${{ matrix.target }}/release/${{ matrix.exe }}" "dist/${{ matrix.dir }}/"
-          "dist/${{ matrix.dir }}/${{ matrix.exe }}" --version || [ "${{ matrix.cross }}" = "true" ]
+          "dist/${{ matrix.dir }}/${{ matrix.exe }}" --version
           case "${{ matrix.exe }}" in *.exe) bash scripts/ci/check-windows-dlls.sh "dist/${{ matrix.dir }}/${{ matrix.exe }}" ;; esac
       - uses: actions/upload-artifact@v4
         with:
           name: cctabs-${{ matrix.dir }}
           path: dist/${{ matrix.dir }}/${{ matrix.exe }}
+          if-no-files-found: error
+      # The Intel Mac program, cross-built on the same Apple silicon runner after its own tests passed there.
+      - name: Build for Intel Macs
+        if: matrix.intel
+        run: |
+          rustup target add x86_64-apple-darwin
+          cargo build -p cctabs --release --target x86_64-apple-darwin
+          mkdir -p dist/darwin-x64
+          cp target/x86_64-apple-darwin/release/cctabs dist/darwin-x64/
+          lipo -archs dist/darwin-x64/cctabs | grep -qx x86_64
+      - uses: actions/upload-artifact@v4
+        if: matrix.intel
+        with:
+          name: cctabs-darwin-x64
+          path: dist/darwin-x64/cctabs
           if-no-files-found: error
 
   publish:

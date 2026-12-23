@@ -9,7 +9,7 @@ use std::path::Path;
 
 use crate::cli::{Arg, Command, Ctx};
 use crate::core::adapter::{require_adapter, TerminalAdapter};
-use crate::core::claude_procs::{claude_procs_of, launched_session_of, live_session_pids, own_claude_proc, read_process_table, ClaudeProc, ProcMatchVia};
+use crate::core::claude_procs::{claude_procs_of, launched_session_of, live_session_pids, no_process_list, own_claude_proc, read_process_table, ClaudeProc, ProcMatchVia};
 use crate::core::codex::Engine;
 use crate::core::colors::resolve_tab_color;
 use crate::core::session_rows::{collect_session_rows, SessionRow};
@@ -138,7 +138,7 @@ fn run_suspend(ctx: &Ctx) -> anyhow::Result<()> {
     }
 
     let Some(proc_rows) = read_process_table() else {
-        log::fail("suspend needs a process table (`ps`) to stop the right Claude and to confirm the placeholder started, and there is none on this platform.");
+        log::fail(format!("suspend needs a process table (`ps`) to stop the right Claude and to confirm the placeholder started: {}.", no_process_list()));
     };
     let self_pid = own_claude_proc(&proc_rows, std::process::id()).map(|p| p.pid);
     let adapter = require_adapter();

@@ -323,8 +323,11 @@ pub struct RunOutput {
     pub error_code: Option<String>,
 }
 
+/// How long a child may take to go once it is killed, and its pipes to close.
+const KILL_GRACE: Duration = Duration::from_millis(500);
+
 /// Run `bin args`, capturing stdout and stderr, with `input` on stdin (or none) and an optional time limit after which
-/// the child is killed (`spawnSync`'s `timeout`).
+/// the child is killed (`spawnSync`'s `timeout`). One that even a kill doesn't end (stuck in the kernel) is left behind.
 pub fn run_captured(bin: &str, args: &[&str], input: Option<&str>, timeout: Option<Duration>) -> RunOutput {
     let mut cmd = Command::new(bin);
     cmd.args(args).stdout(Stdio::piped()).stderr(Stdio::piped());
@@ -347,19 +350,21 @@ pub fn run_captured(bin: &str, args: &[&str], input: Option<&str>, timeout: Opti
     }
     let mut out_pipe = child.stdout.take();
     let mut err_pipe = child.stderr.take();
-    let out_t = std::thread::spawn(move || {
+    let (out_tx, out_rx) = std::sync::mpsc::channel();
+    let (err_tx, err_rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
         let mut b = Vec::new();
         if let Some(p) = out_pipe.as_mut() {
             let _ = p.read_to_end(&mut b);
         }
-        b
+        let _ = out_tx.send(b);
     });
-    let err_t = std::thread::spawn(move || {
+    std::thread::spawn(move || {
         let mut b = Vec::new();
         if let Some(p) = err_pipe.as_mut() {
             let _ = p.read_to_end(&mut b);
         }
-        b
+        let _ = err_tx.send(b);
     });
     let deadline = timeout.map(|t| Instant::now() + t);
     let mut timed_out = false;
@@ -372,15 +377,21 @@ pub fn run_captured(bin: &str, args: &[&str], input: Option<&str>, timeout: Opti
         if let Some(d) = deadline {
             if Instant::now() >= d {
                 let _ = child.kill();
-                let _ = child.wait();
+                let reap_by = Instant::now() + KILL_GRACE;
+                while matches!(child.try_wait(), Ok(None)) && Instant::now() < reap_by {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
                 timed_out = true;
                 break None;
             }
         }
         std::thread::sleep(Duration::from_millis(5));
     };
-    let stdout = String::from_utf8_lossy(&out_t.join().unwrap_or_default()).into_owned();
-    let stderr = String::from_utf8_lossy(&err_t.join().unwrap_or_default()).into_owned();
+    let read = |rx: std::sync::mpsc::Receiver<Vec<u8>>| {
+        let b = if timed_out { rx.recv_timeout(KILL_GRACE).unwrap_or_default() } else { rx.recv().unwrap_or_default() };
+        String::from_utf8_lossy(&b).into_owned()
+    };
+    let (stdout, stderr) = (read(out_rx), read(err_rx));
     let mut r = RunOutput { stdout, stderr, status: status.and_then(|s| s.code()), ..Default::default() };
     if timed_out {
         r.error = Some(format!("spawnSync {bin} ETIMEDOUT"));
@@ -570,6 +581,11 @@ pub(crate) mod tests {
         if cfg!(unix) {
             let r = run_captured("sleep", &["5"], None, Some(Duration::from_millis(100)));
             assert_eq!(r.error_code.as_deref(), Some("ETIMEDOUT"));
+            // A grandchild still holds the pipes after the kill: give up all the same.
+            let t = Instant::now();
+            let r = run_captured("sh", &["-c", "sleep 20 & wait"], None, Some(Duration::from_millis(100)));
+            assert_eq!(r.error_code.as_deref(), Some("ETIMEDOUT"));
+            assert!(t.elapsed() < Duration::from_secs(10), "waited {:?} for a killed program", t.elapsed());
             let r = run_captured("cat", &[], Some("hi"), Some(Duration::from_secs(5)));
             assert_eq!((r.stdout.as_str(), r.status), ("hi", Some(0)));
         }

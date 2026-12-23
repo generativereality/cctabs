@@ -18,7 +18,7 @@ use serde_json::Value;
 use crate::cli::{Arg, Command, Ctx};
 use crate::commands::manifest::{gather_manifest, iso_now, manifest_json, report_manifest, GatherOpts};
 use crate::core::adapter::{require_adapter, OpenTabOpts, TerminalAdapter};
-use crate::core::claude_procs::read_own_process_table;
+use crate::core::claude_procs::{read_own_process_table, rows_or_unknown};
 use crate::core::config::home_dir;
 use crate::core::fleet_manifest::{without_invalid, ProblemCode, Severity};
 use crate::core::fleet_state::{
@@ -483,8 +483,8 @@ fn app_running(app: RestartableApp, platform: Platform) -> bool {
     if platform == Platform::Win32 {
         return !win_app_procs(app).is_empty();
     }
-    // Only this user's app: another account's must not hold the reopen.
-    !app_main_pids(app, &read_own_process_table().unwrap_or_default(), platform).is_empty()
+    // Only this user's app: another account's must not hold the reopen. An unreadable list is not an app that has gone.
+    rows_or_unknown(read_own_process_table()).is_none_or(|rows| !app_main_pids(app, &rows, platform).is_empty())
 }
 
 /// Where to start the app again from, read off the running process. macOS reopens by app name.

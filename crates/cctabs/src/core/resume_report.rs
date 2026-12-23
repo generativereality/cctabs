@@ -23,7 +23,7 @@ use regex::Regex;
 use sha2::{Digest, Sha256};
 
 use crate::core::adapter::TerminalAdapter;
-use crate::core::claude_procs::{claude_procs_of, descendants_of, read_process_table, registered_session_of};
+use crate::core::claude_procs::{claude_procs_of, descendants_of, read_process_table, registered_session_of, rows_or_unknown};
 use crate::core::config_dirs::ConfigDirScope;
 use crate::core::herdr_app::CAP_RESUME_REPORT;
 use crate::core::shell::{resolve_tab_shell, shell_quote_arg, tab_launch_argv, TabShell};
@@ -138,8 +138,11 @@ const LOOK_MS: u64 = 200;
 
 fn wait_gone(pid: u32) {
     let deadline = Instant::now() + Duration::from_secs(15);
-    // After a reboot the number can belong to anything; only a Claude is waited for.
-    while Instant::now() < deadline && pid_alive(pid) && claude_procs_of(&read_process_table().unwrap_or_default()).iter().any(|c| c.pid == pid) {
+    // After a reboot the number can belong to anything; only a Claude is waited for. Unreadable is not gone.
+    while Instant::now() < deadline
+        && pid_alive(pid)
+        && rows_or_unknown(read_process_table()).is_none_or(|rows| claude_procs_of(&rows).iter().any(|c| c.pid == pid))
+    {
         sleep(200);
     }
 }

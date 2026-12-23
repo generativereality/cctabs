@@ -38,6 +38,7 @@ use crate::core::shell::{platform_name, shell_quote_arg};
 use crate::core::tab_exit::pid_alive;
 use crate::core::tab_match::{match_tabs_by_name, normalize_tab_name};
 use crate::core::tabby::walk_ancestor_pids;
+use crate::core::claude_procs::run_ps;
 use crate::core::terminal::{js_truthy, run_captured, RunOutput};
 use crate::types::{AllData, Block, SessionStatus, Workspace, WorkspaceData};
 
@@ -728,7 +729,7 @@ impl OrcaAdapter {
             st.pid_by_pty.values().copied().filter(|p| st.shell_by_login.get(p).map(|s| s == p).unwrap_or(true)).collect()
         };
         if !unmapped.is_empty() {
-            let ps = run_captured("ps", &["-axo", "pid=,ppid="], None, None);
+            let ps = run_ps(&["-axo", "pid=,ppid="]);
             if ps.status == Some(0) {
                 let rows: Vec<(u32, u32)> = ps
                     .stdout

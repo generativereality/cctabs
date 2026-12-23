@@ -26,6 +26,7 @@ use crate::core::plugin_request::{is_transient_curl_exit, plugin_timeout_sec, sp
 use crate::core::session_status::classify_terminal_buffer;
 use crate::core::tab_match::{match_tabs_by_name, normalize_tab_name};
 use crate::core::tabby_plugin_dir::TABBY_PLUGIN;
+use crate::core::claude_procs::run_ps;
 use crate::core::terminal::{js_truthy, run_captured};
 use crate::types::{AllData, Block, SessionStatus, Workspace, WorkspaceData};
 
@@ -618,7 +619,7 @@ fn walk_ancestor_pids_posix(start_pid: u32, cap: usize) -> Vec<u32> {
     let mut out = vec![start_pid];
     let mut cur = start_pid;
     for _ in 0..cap {
-        let r = run_captured("ps", &["-o", "ppid=", "-p", &cur.to_string()], None, None);
+        let r = run_ps(&["-o", "ppid=", "-p", &cur.to_string()]);
         if r.status != Some(0) {
             break;
         }

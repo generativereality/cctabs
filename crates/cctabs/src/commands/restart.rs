@@ -15,7 +15,7 @@ use crate::commands::manifest::{gather_manifest, iso_now, manifest_json, report_
 use crate::commands::restore::{run_restore, short_id, RestoreRequest};
 use crate::core::adapter::require_adapter;
 use crate::core::claude_procs::{
-    ancestors_of, claude_procs_of, launched_session_of, live_session_pids, own_claude_proc, read_process_table, ProcMatchVia,
+    ancestors_of, claude_procs_of, launched_session_of, live_session_pids, no_process_list, own_claude_proc, read_process_table, rows_or_unknown, ProcMatchVia,
     ProcRow,
 };
 use crate::core::codex::{is_codex_command, Engine};
@@ -241,7 +241,7 @@ fn run(ctx: &Ctx) -> anyhow::Result<()> {
         env_nonempty("CLAUDE_CODE_SESSION_ID")
     };
     let Some(proc_rows) = read_process_table() else {
-        log::fail("restart needs a process table (`ps`) to tell which agent is which, and there is none on this platform.");
+        log::fail(format!("restart needs a process table (`ps`) to tell which agent is which: {}.", no_process_list()));
     };
     let self_pid = std::process::id();
     let own = own_proc(engine, &proc_rows, self_pid);
@@ -453,15 +453,17 @@ fn run(ctx: &Ctx) -> anyhow::Result<()> {
     log::info("Checking every restored tab is running its own session…");
     let audit_deadline = Instant::now() + Duration::from_millis(AUDIT_TIMEOUT_MS);
     let audit_now = || {
-        let claude = live_session_pids(&read_process_table().unwrap_or_default());
-        let codex = codex_live_session_pids(&read_process_table().unwrap_or_default());
-        audit_restart(&audited, &claude, &codex)
+        let rows = rows_or_unknown(read_process_table())?;
+        Some(audit_restart(&audited, &live_session_pids(&rows), &codex_live_session_pids(&rows)))
     };
     let mut audit = audit_now();
-    while !audit.missing.is_empty() && Instant::now() < audit_deadline {
+    while audit.as_ref().is_none_or(|a| !a.missing.is_empty()) && Instant::now() < audit_deadline {
         sleep(3000);
         audit = audit_now();
     }
+    let Some(audit) = audit else {
+        log::fail("Could not check the restored tabs: the list of running programs can't be read. `cctabs sessions` shows them once it can.");
+    };
     println!(
         "\nRestart audit: {} running their session, {} missing, {} doubled",
         audit.ok.len(),
