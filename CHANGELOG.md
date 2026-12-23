@@ -8,6 +8,7 @@ page lives at [cctabs.com/changelog](https://cctabs.com/changelog).
 - **Herdr TUI: `cctabs send` no longer refuses an empty tab because of Claude's greyed suggestion.** Claude sometimes draws its cursor on the first letter of the suggestion (*Try "fix lint errors"*). cctabs read that letter as an unsent draft, waited a minute and sent nothing.
 - `cctabs key --question "Trust this folder"` finds Claude Code's new folder-trust question. The same words are in the answer *Yes, I trust this folder*, and only that was matched.
 - When a message was accepted but no turn started, the error no longer names Orca in the other terminals.
+- **`cctabs restore` brings new tabs back in order in Herdr TUI and Orca.** It opened them all at once and sorted the tab bar afterwards, which those two terminals can't do, so the tabs could come back in any order. There it now opens them one after the other. Tabby is unchanged.
 
 ## 0.10.4 — 2026-12-22
 
