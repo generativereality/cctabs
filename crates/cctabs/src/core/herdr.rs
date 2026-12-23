@@ -214,6 +214,9 @@ pub fn row_from_ansi(line: &str) -> ScreenRow {
     let mut len16 = 0usize;
     let mut dim: Vec<(usize, usize)> = vec![];
     let mut dim_from: Option<usize> = None;
+    // The cells drawn in reverse video (SGR 7): Claude's own cursor, in the tab that is in front.
+    let mut inverse = false;
+    let mut inverse_at: Vec<usize> = vec![];
     let mut set_dim = |on: bool, len16: usize, dim_from: &mut Option<usize>| {
         if on && dim_from.is_none() {
             *dim_from = Some(len16);
@@ -257,6 +260,11 @@ pub fn row_from_ansi(line: &str) -> ScreenRow {
                         } else if p == Some(2.0) {
                             set_dim(true, len16, &mut dim_from);
                         }
+                        if p == Some(7.0) {
+                            inverse = true;
+                        } else if p == Some(0.0) || p == Some(27.0) {
+                            inverse = false;
+                        }
                         k += 1;
                     }
                 }
@@ -279,11 +287,30 @@ pub fn row_from_ansi(line: &str) -> ScreenRow {
             i += 1;
             continue;
         }
+        if inverse {
+            inverse_at.push(len16);
+        }
         text.push(c);
         len16 += c.len_utf16();
         i += 1;
     }
     set_dim(false, len16, &mut dim_from);
+    // In an empty box the cursor sits ON the placeholder's first letter, which is then drawn in reverse video instead
+    // of dim (`❯ ` ESC[7mT ESC[0m ESC[2mry "fix lint errors"`, Herdr 0.9.5, Claude Code 2.1.357). It is not typed: with
+    // something typed the cursor stands after it. So that one letter belongs to the dim text that follows it.
+    let before = text.find(['❯', '›']).map(|b| {
+        let glyph = b + '❯'.len_utf8();
+        let rest = &text[glyph..];
+        text[..glyph].encode_utf16().count() + rest[..rest.len() - rest.trim_start().len()].encode_utf16().count()
+    });
+    if let (Some(first), [at]) = (before, inverse_at.as_slice()) {
+        let width = text.chars().scan(0, |n, c| { let s = *n; *n += c.len_utf16(); Some((s, c.len_utf16())) }).find(|(s, _)| s == at).map_or(1, |(_, w)| w);
+        if *at == first {
+            if let Some(d) = dim.iter_mut().find(|d| d.0 == at + width) {
+                d.0 = *at;
+            }
+        }
+    }
     ScreenRow { text, dim }
 }
 
@@ -950,6 +977,30 @@ mod tests {
         let row = row_from_ansi("\x1b[38;2;153;153;153m❯\x1b[0m \x1b[0m\x1b[2mReply with exactly RW-4\x1b[0m\r");
         assert_eq!(row.text, "❯ Reply with exactly RW-4");
         assert_eq!(row.dim, vec![(2, 25)]);
+    }
+    #[test]
+    fn the_cursor_on_a_placeholders_first_letter_is_not_typed_text() {
+        // measured 2026-12-23, Herdr 0.9.5 on Linux, Claude Code 2.1.357, the tab in front
+        let rule = "─".repeat(40);
+        let read = |line: &str| read_input_draft(&[row_from_ansi(&rule), row_from_ansi(line), row_from_ansi(&rule)]);
+        assert_eq!(read("❯\u{a0}\x1b[0m\x1b[7mT\x1b[0m\x1b[2mry \"fix lint errors\"\x1b[0m\r"), DraftState::Empty { suggestion: None });
+        assert_eq!(
+            read("❯\u{a0}\x1b[0m\x1b[7mr\x1b[0m\x1b[2mun the tests\x1b[0m\r"),
+            DraftState::Empty { suggestion: Some("run the tests".into()) }
+        );
+    }
+    #[test]
+    fn typed_text_before_the_cursor_is_still_a_draft() {
+        let rule = "─".repeat(40);
+        let read = |line: &str| read_input_draft(&[row_from_ansi(&rule), row_from_ansi(line), row_from_ansi(&rule)]);
+        for line in [
+            "❯ T\x1b[7mr\x1b[0m\x1b[2my this\x1b[0m", // one letter typed, the cursor on a completion after it
+            "❯ T\x1b[7m \x1b[0m",
+            "❯ \x1b[7mT\x1b[0mry this",                // cursor moved back to the start of a typed line
+            "❯ T",
+        ] {
+            assert!(matches!(read(line), DraftState::Draft { .. }), "{line:?}");
+        }
     }
     #[test]
     fn typed_text_is_not_dim() {

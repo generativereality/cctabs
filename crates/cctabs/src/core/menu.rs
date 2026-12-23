@@ -83,7 +83,21 @@ pub fn read_menu(buffer: &str, question: &str) -> Option<Menu> {
         return None;
     }
     // Case doesn't matter; one lowercase char per char keeps every index here in place.
-    let start = last_index_of(&lower(&fc), &lower(&q), last)?;
+    let (lfc, lq) = (lower(&fc), lower(&q));
+    let mut from = last;
+    // The last match can be inside an OPTION ("Trust this folder" is also in "Yes, I trust this folder"), with no
+    // options after it. Then the question is the match before it, in the same menu.
+    loop {
+        let start = last_index_of(&lfc, &lq, from)?;
+        if let Some(menu) = read_menu_at(&fc, start, q.len(), &footers, last) {
+            return Some(menu);
+        }
+        from = start.checked_sub(1)?;
+    }
+}
+
+/// The menu whose question starts at `start`, or `None` when no options follow it before its footer.
+fn read_menu_at(fc: &[char], start: usize, q_len: usize, footers: &[usize], last: usize) -> Option<Menu> {
     // The menu ends at the first footer after the question. One footer line matches twice ("Enter to select … Esc to
     // cancel"), so a later match on the same line is fine; one further down means a newer menu is on screen and the
     // question belonged to an earlier one.
@@ -92,7 +106,7 @@ pub fn read_menu(buffer: &str, question: &str) -> Option<Menu> {
         return None;
     }
 
-    let from_q = (start + q.len()).min(end);
+    let from_q = (start + q_len).min(end);
     let region = &fc[from_q..end];
     let mut found: Vec<(u32, usize, usize)> = Vec::new();
     let mut from = 0;
@@ -103,7 +117,7 @@ pub fn read_menu(buffer: &str, question: &str) -> Option<Menu> {
         from = at + 1;
     }
     if found.len() < 2 {
-        return read_unnumbered(&fc, from_q, end);
+        return read_unnumbered(fc, from_q, end);
     }
 
     let mut menu = Menu::default();
@@ -318,6 +332,19 @@ Entertoselect·↑/↓tonavigate·Esctocancel
         assert_eq!(m.options[1].text, "Yes,Itrustthisfolder");
         assert_eq!(m.cursor, Some(1));
         assert_eq!(pick_option(&m, "Yes"), Ok(2));
+    }
+
+    #[test]
+    fn a_question_whose_words_are_also_in_an_option_is_still_found() {
+        // Claude Code 2.1.357
+        let t = "Trust this folder?\n/home/me/myapp\nFiles here can run code without asking.\n❯ No, exit\n  Yes, I trust this folder\nenter to confirm · esc to cancel";
+        for q in ["Trust this folder", "Trust this folder?"] {
+            let m = read_menu(t, q).unwrap();
+            assert_eq!((m.options.len(), m.cursor), (2, Some(1)), "{q}");
+        }
+        // Answered, with a newer menu below: still not a menu to press keys in.
+        let answered = format!("{t}\n{}\nPick a colour\n❯ 1. Red\n2. Blue\nEnter to select · Esc to cancel", "x".repeat(100));
+        assert_eq!(read_menu(&answered, "Trust this folder"), None);
     }
 
     #[test]

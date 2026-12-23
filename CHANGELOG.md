@@ -3,6 +3,12 @@
 All notable changes to **cctabs** are listed here. The user-facing version of this
 page lives at [cctabs.com/changelog](https://cctabs.com/changelog).
 
+## Unreleased
+
+- **Herdr TUI: `cctabs send` no longer refuses a tab that has just been opened.** In the tab in front, Claude draws its cursor on the first letter of the greyed suggestion in the empty input box (*Try "fix lint errors"*). cctabs read that letter as an unsent draft, waited a minute and sent nothing.
+- `cctabs key --question "Trust this folder"` finds Claude Code's new folder-trust question. The same words are in the answer *Yes, I trust this folder*, and only that was matched.
+- When a message was accepted but no turn started, the error no longer names Orca in the other terminals.
+
 ## 0.10.4 — 2026-12-22
 
 - **`cctabs profile-copy` gets past Claude Code's question about another account.** Since Claude Code 2.1.339 a conversation opened on another account stops at *This session belongs to another account*, with *Exit* highlighted. The new tab sat there while cctabs reported it as open. Naming the account with `--to` is the answer to that question, so cctabs now picks *Copy to … and continue*, and the tab is ready for the next message. Before copying, it says that the whole conversation goes to that account and that an organization's admins may be able to read it.
