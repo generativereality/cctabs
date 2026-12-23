@@ -112,7 +112,7 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', openTable))
           <p class="say">cctabs isn't instead of Orca or Herdr: it runs inside them, and inside <a href="https://tabby.sh">Tabby</a>. Pick the terminal you like, and cctabs makes its Claude tabs aware of each other.</p>
           <div class="picks">
             <div class="pick"><div class="need">One desktop app with its own window for many kinds of agents</div><div class="tool"><a href="https://onorca.dev">Orca</a> (cctabs runs in it)</div></div>
-            <div class="pick"><div class="need">A terminal program built around agents in panes. The new Herdr app is a separate program, and cctabs doesn't run in that one</div><div class="tool"><a href="https://herdr.dev/tui">Herdr TUI</a> (cctabs runs in it)</div></div>
+            <div class="pick"><div class="need">A terminal program built around agents in panes. The new Herdr app is a separate program; cctabs can move your Claude tabs from one to the other</div><div class="tool"><a href="https://herdr.dev/tui">Herdr TUI</a> or the <a href="https://herdr.dev">Herdr app</a> (cctabs runs in both)</div></div>
             <div class="pick"><div class="need">You live in tmux</div><div class="tool">Claude Squad</div></div>
           </div>
           <p class="say more"><a href="/guide/features#supported-terminals">Supported terminals and platforms</a><a href="/guide/what-is-cctabs">How it compares</a><a href="/many-claude-code-sessions">8 ways to manage many sessions</a></p>
