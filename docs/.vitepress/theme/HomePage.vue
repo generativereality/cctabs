@@ -102,9 +102,9 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', openTable))
             <div><h3>Any account, any backend, per tab</h3><p>Tabs a session spawns stay on its account, and resume finds each session under the account it belongs to. When one account runs out of quota, move the session to another account and pick it up there.</p></div>
             <div><h3>Claude drives the tabs</h3><p>One plugin install gives Claude Code the CLI and a skill to use it. Claude checks what is already running, opens new tabs, starts sessions in them, reads their output and sends them work.</p></div>
             <div><h3>Claude Code and Codex CLI</h3><p>cctabs runs both, and one set of tabs can mix them. Colour the tabs, one colour per Claude account, or sort them by recent activity.</p></div>
-            <div><h3>macOS, Windows and Linux</h3><p>Tested on macOS and Windows 11. Linux builds ship with every release, but no terminal has been tried there yet.</p></div>
+            <div><h3>macOS, Windows and Linux</h3><p>Tested on macOS and Windows 11. On Linux it is tested in Herdr TUI; Tabby and Orca haven't been tried there yet.</p></div>
           </div>
-          <p class="say more"><a href="/guide/features">Everything it does, with the demo</a><a href="/guide/workflows#resuming-after-a-restart">How restore works</a><a href="/reference/commands#cctabs-color">Tab colours</a><a href="/reference/commands#cctabs-sort">Sorting tabs</a><a href="/reference/commands">All commands</a></p>
+          <p class="say more"><a href="/guide/features">Everything it does, with the demo</a><a href="/guide/workflows#resuming-after-a-restart">How restore works</a><a href="/restore-claude-code-sessions-after-a-reboot">Every session back after a reboot</a><a href="/reference/commands#cctabs-color">Tab colours</a><a href="/reference/commands#cctabs-sort">Sorting tabs</a><a href="/reference/commands">All commands</a></p>
         </section>
 
         <section id="supported-terminals">
@@ -115,7 +115,7 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', openTable))
             <div class="pick"><div class="need">A terminal program built around agents in panes. The new Herdr app is a separate program, and cctabs doesn't run in that one</div><div class="tool"><a href="https://herdr.dev/tui">Herdr TUI</a> (cctabs runs in it)</div></div>
             <div class="pick"><div class="need">You live in tmux</div><div class="tool">Claude Squad</div></div>
           </div>
-          <p class="say more"><a href="/guide/features#supported-terminals">Supported terminals and platforms</a><a href="/guide/what-is-cctabs">How it compares</a></p>
+          <p class="say more"><a href="/guide/features#supported-terminals">Supported terminals and platforms</a><a href="/guide/what-is-cctabs">How it compares</a><a href="/many-claude-code-sessions">8 ways to manage many sessions</a></p>
         </section>
 
         <section id="why-i-built-it">

@@ -44,6 +44,9 @@ This lets you run parallel sessions on the same repo without branches conflictin
 
 ## Resuming after a restart
 
+Without cctabs, or for a few sessions, see
+[how to get every Claude Code session back after a reboot](/restore-claude-code-sessions-after-a-reboot).
+
 A reboot or a terminal restart leaves every tab without its Claude session. One
 command brings the whole window back:
 

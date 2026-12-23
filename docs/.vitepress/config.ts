@@ -4,6 +4,8 @@ const siteUrl = 'https://cctabs.com'
 const ogTitle = 'cctabs — Make Claude Code aware of the other tabs in your terminal'
 const ogDescription = 'cctabs makes Claude Code aware of the other tabs in your terminal, so it can message them and hand out work. Your terminal and your tabs stay as they are. Works in Tabby, Orca and Herdr TUI. For people who keep many Claude Code or Codex CLI sessions open; every tab can run its own account or backend, and the whole fleet comes back after a restart.'
 
+const sharedAsThemselves = new Set(['many-claude-code-sessions', 'restore-claude-code-sessions-after-a-reboot'])
+
 export default defineConfig({
   title: 'cctabs',
   description: ogDescription,
@@ -24,6 +26,17 @@ export default defineConfig({
       'link',
       { rel: 'canonical', href: `${siteUrl}/${path}` },
     ])
+    // Other pages share under the home page's card; these two are read on their own.
+    if (sharedAsThemselves.has(path)) {
+      const { title, description } = pageData
+      pageData.frontmatter.head.push(
+        ['meta', { property: 'og:url', content: `${siteUrl}/${path}` }],
+        ['meta', { property: 'og:title', content: title }],
+        ['meta', { property: 'og:description', content: description }],
+        ['meta', { name: 'twitter:title', content: title }],
+        ['meta', { name: 'twitter:description', content: description }],
+      )
+    }
   },
 
   head: [
@@ -80,6 +93,8 @@ export default defineConfig({
         text: 'Guides',
         items: [
           { text: 'Session Workflows', link: '/guide/workflows' },
+          { text: 'Sessions Back After a Reboot', link: '/restore-claude-code-sessions-after-a-reboot' },
+          { text: 'Many Sessions: 8 Ways Compared', link: '/many-claude-code-sessions' },
           { text: 'Claude Code Skill', link: '/guide/claude-code-skill' },
           { text: 'Other Harnesses', link: '/guide/other-harnesses' },
           { text: 'Configuration', link: '/guide/configuration' },

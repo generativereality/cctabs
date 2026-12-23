@@ -45,6 +45,8 @@ layout or a dashboard. cctabs has no interface of its own at all: the tab bar yo
 already have is the session list, and the CLI is there so that Claude Code can
 open, read, and coordinate those tabs without you driving it.
 
+Choosing between them? [Eight ways to manage many Claude Code sessions, compared](/many-claude-code-sessions).
+
 ## Terminal support
 
 cctabs supports Tabby (through a small companion plugin), Orca and
@@ -63,7 +65,7 @@ started. cctabs now exits with a pointer to Tabby when it detects Wave. Your
 conversations aren't affected — they live in `~/.claude/projects`, so
 `cctabs restore` brings them back by name once Tabby is set up.
 
-cctabs is tested on macOS and Windows 11. Tabby on Linux
+cctabs is tested on macOS and Windows 11, and on Linux in Herdr TUI. Tabby on Linux
 hasn't been tried yet, though its plugin format is portable so it may well work
 as-is.
 
