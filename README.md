@@ -343,7 +343,7 @@ cctabs move --to herdr             # and back
 
 Each conversation is resumed under its own name, in its folder and workspace, in the same order, on the Claude account it was on. Suspended tabs stay suspended. For each tab, cctabs stops its Claude, sees it gone, and only then starts it on the other side, so a conversation never runs in both. A tab that doesn't come up there is opened again where it was.
 
-A tab stays open where it is, and is named with the reason, when Claude is working in it, when it has unsent text, when its conversation is still empty, when it runs something other than Claude Code, or when the other side already has a tab with its name. So does the tab you run the command from: use a plain shell tab. `--only web,api` moves just those.
+A tab stays open where it is, and is named with the reason, when Claude is working in it, when it is showing you a question, when it has unsent text, when its conversation is still empty, when it runs something other than Claude Code, or when the other side already has a tab with its name. So does the tab you run the command from: use a plain shell tab. `--only web,api` moves just those.
 
 The list of tabs is saved first, and cctabs prints the `restore` command that uses it, should the move be interrupted.
 

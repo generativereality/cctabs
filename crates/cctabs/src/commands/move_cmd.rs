@@ -25,7 +25,8 @@ use crate::core::fleet_state::{fleet_dir, stamped_manifest_path};
 use crate::core::herdr::{herdr_server_responds, HerdrAdapter};
 use crate::core::herdr_app::{herdr_app_responds, HerdrAppAdapter};
 use crate::core::open_session::{open_session_on, OpenSessionOptions};
-use crate::core::session_rows::SessionRow;
+use crate::core::input_draft::DraftState;
+use crate::core::session_rows::{PromptView, SessionRow};
 use crate::core::suspend::{read_records, SuspendRecord};
 use crate::core::suspend_ops::{open_placeholder_tab_in, terminate, wait_for_placeholder};
 use crate::core::tab_exit::{pid_alive, wait_for_tab_exit};
@@ -80,6 +81,34 @@ struct Stays {
     why: String,
 }
 
+/// Why a Claude can't be stopped right now without losing something: it is working, it waits for an answer, or there is
+/// unsent text in its box. Pure. `prompt` is what is in the input box, `None` when no box is on screen; the terminal
+/// itself calls a Claude that shows a question idle.
+fn mid_thought(status: &str, prompt: Option<&PromptView>) -> Option<String> {
+    if status == "active" {
+        return Some("Claude is working in it; run the command again when it is done".into());
+    }
+    let Some(prompt) = prompt else {
+        return Some("it shows a question or a menu instead of its input box; answer or close it first".into());
+    };
+    let typed = prompt.typed.trim();
+    if typed.is_empty() {
+        return None;
+    }
+    let shown: String = typed.chars().take(40).collect();
+    Some(format!("it has unsent text (\"{shown}\") that would be lost; send or clear it"))
+}
+
+/// [`mid_thought`], read off the tab as it is now.
+fn mid_thought_now(here: &dyn TerminalAdapter, block_id: &str) -> Result<Option<String>> {
+    let prompt = match here.input_draft(block_id) {
+        Some(DraftState::Empty { suggestion }) => Some(PromptView { typed: String::new(), suggestion }),
+        Some(DraftState::Draft { text, suggestion }) => Some(PromptView { typed: text, suggestion }),
+        _ => None,
+    };
+    Ok(mid_thought(here.detect_session_status(block_id)?.as_str(), prompt.as_ref()))
+}
+
 /// Which tabs move, and which stay and why. Pure. `rows` are the tabs with their workspace's name, in the bar's order;
 /// `taken` are the names already in use on the other side.
 fn plan(rows: &[(String, SessionRow)], m: &ManifestResult, only: &[String], taken: &HashSet<String>) -> (Vec<Traveller>, Vec<Stays>) {
@@ -104,11 +133,8 @@ fn plan(rows: &[(String, SessionRow)], m: &ManifestResult, only: &[String], take
             error
         } else if id.is_none() || entry.is_none() {
             Some("its conversation has nothing in it yet, so there is nothing to resume".into())
-        } else if row.status == "active" {
-            Some("Claude is working in it; run the command again when it is done".into())
-        } else if let Some(typed) = row.prompt.as_ref().map(|p| p.typed.trim()).filter(|t| !t.is_empty()) {
-            let shown: String = typed.chars().take(40).collect();
-            Some(format!("it has unsent text (\"{shown}\") that would be lost; send or clear it"))
+        } else if let Some(why) = mid_thought(&row.status, row.prompt.as_ref()).filter(|_| !suspended) {
+            Some(why)
         } else if taken.contains(&row.name) {
             Some("the other side already has a tab with this name; rename one".into())
         } else {
@@ -257,9 +283,13 @@ fn on_another_account(pid: u32, t: &Traveller) -> bool {
     registered_session_of(pid, None).is_some() && registered_session_of(pid, Some(&[own])).is_none()
 }
 
-/// Stop the tab's Claude, see it gone, and close the tab. An error leaves the tab open where it was.
+/// Stop the tab's Claude, see it gone, and close the tab. The plan can be minutes old by now (the y/N, the tabs before
+/// this one), so what the tab is doing is read again right before.
 fn leave(here: &dyn TerminalAdapter, t: &Traveller) -> Result<()> {
     if let Some(pid) = t.row.claude_pid.filter(|_| !t.suspended) {
+        if let Some(why) = mid_thought_now(here, &t.row.block_id)? {
+            bail!("{why}");
+        }
         terminate(pid);
         let deadline = Instant::now() + Duration::from_millis(STOP_MS);
         while pid_alive(pid) {
@@ -439,13 +469,13 @@ fn run(ctx: &Ctx) -> Result<()> {
 mod tests {
     use super::*;
     use crate::core::fleet_manifest::{Excluded, ManifestProblem, ProblemCode};
-    use crate::core::session_rows::PromptView;
     use crate::core::session_lookup::SessionLookup;
 
     fn row(name: &str) -> SessionRow {
         SessionRow {
             session_id: Some(format!("{name}-id")),
             claude_pid: Some(7),
+            prompt: Some(PromptView { typed: String::new(), suggestion: None }),
             ..SessionRow::new("b", &format!("tab-{name}"), name, "/w", "idle", SessionLookup::Found)
         }
     }
@@ -468,16 +498,18 @@ mod tests {
         let busy = SessionRow { status: "active".into(), ..row("busy") };
         let draft = SessionRow { prompt: Some(PromptView { typed: "half a thought".into(), suggestion: None }), ..row("draft") };
         let ghost = SessionRow { prompt: Some(PromptView { typed: String::new(), suggestion: Some("fix it".into()) }), ..row("ghost") };
+        let asking = SessionRow { prompt: None, ..row("asking") };
         let shell = SessionRow { claude_pid: None, session_id: None, ..row("shell") };
         let fresh = SessionRow { session_id: None, ..row("fresh") };
-        let asleep = SessionRow { claude_pid: None, status: "suspended".into(), ..row("asleep") };
+        let asleep = SessionRow { claude_pid: None, status: "suspended".into(), prompt: None, ..row("asleep") };
         let codex = SessionRow { engine: Some(Engine::Codex), claude_pid: None, ..row("codex") };
-        let rows = vec![row("web"), busy, draft, ghost, shell, fresh, asleep, codex, row("api")];
+        let rows = vec![row("web"), busy, draft, asking, ghost, shell, fresh, asleep, codex, row("api")];
         let m = result(&rows);
         let (go, stay) = planned(rows, m, &[], &["api"]);
         assert_eq!(go, ["web", "ghost", "asleep"]);
-        assert_eq!(stay.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["busy", "draft", "shell", "fresh", "codex", "api"]);
+        assert_eq!(stay.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["busy", "draft", "asking", "shell", "fresh", "codex", "api"]);
         assert!(stay[1].why.contains("half a thought"));
+        assert!(stay[2].why.contains("a question"));
     }
 
     #[test]
