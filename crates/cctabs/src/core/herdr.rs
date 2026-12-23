@@ -214,7 +214,7 @@ pub fn row_from_ansi(line: &str) -> ScreenRow {
     let mut len16 = 0usize;
     let mut dim: Vec<(usize, usize)> = vec![];
     let mut dim_from: Option<usize> = None;
-    // The cells drawn in reverse video (SGR 7): Claude's own cursor, in the tab that is in front.
+    // The cells drawn in reverse video (SGR 7): the cursor, when Claude draws it itself.
     let mut inverse = false;
     let mut inverse_at: Vec<usize> = vec![];
     let mut set_dim = |on: bool, len16: usize, dim_from: &mut Option<usize>| {
@@ -295,7 +295,7 @@ pub fn row_from_ansi(line: &str) -> ScreenRow {
         i += 1;
     }
     set_dim(false, len16, &mut dim_from);
-    // In an empty box the cursor sits ON the placeholder's first letter, which is then drawn in reverse video instead
+    // In an empty box a cursor Claude draws sits ON the placeholder's first letter, shown in reverse video instead
     // of dim (`❯ ` ESC[7mT ESC[0m ESC[2mry "fix lint errors"`, Herdr 0.9.5, Claude Code 2.1.357). It is not typed: with
     // something typed the cursor stands after it. So that one letter belongs to the dim text that follows it.
     let before = text.find(['❯', '›']).map(|b| {
@@ -980,7 +980,7 @@ mod tests {
     }
     #[test]
     fn the_cursor_on_a_placeholders_first_letter_is_not_typed_text() {
-        // measured 2026-12-23, Herdr 0.9.5 on Linux, Claude Code 2.1.357, the tab in front
+        // measured 2026-12-23, Herdr 0.9.5 on Linux, Claude Code 2.1.357
         let rule = "─".repeat(40);
         let read = |line: &str| read_input_draft(&[row_from_ansi(&rule), row_from_ansi(line), row_from_ansi(&rule)]);
         assert_eq!(read("❯\u{a0}\x1b[0m\x1b[7mT\x1b[0m\x1b[2mry \"fix lint errors\"\x1b[0m\r"), DraftState::Empty { suggestion: None });
