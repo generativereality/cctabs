@@ -21,6 +21,7 @@ use std::time::{Duration, Instant};
 use anyhow::Result;
 
 use crate::cli::{Arg, Command, Ctx};
+use crate::core::resume_report::typed_line;
 use crate::core::account_question::account_question;
 use crate::core::adapter::{require_adapter, AdapterMethod, TerminalAdapter};
 use crate::core::backends::{launch_env_for, resolve_backend};
@@ -1313,7 +1314,7 @@ fn execute_plan(
         if let Some(c) = color_for_entry(p, &config) {
             apply_tab_color(adapter, p.tab_id.as_deref().unwrap_or(""), c.as_deref())?;
         }
-        adapter.send_input(p.block_id.as_deref().unwrap_or(""), &(build_resume_command(p, &extra_flags)? + "\r"))?;
+        adapter.send_input(p.block_id.as_deref().unwrap_or(""), &(typed_line(adapter, &build_resume_command(p, &extra_flags)?) + "\r"))?;
         sleep(500);
     }
 

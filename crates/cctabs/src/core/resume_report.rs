@@ -26,7 +26,7 @@ use crate::core::adapter::TerminalAdapter;
 use crate::core::claude_procs::{claude_procs_of, descendants_of, read_process_table, registered_session_of};
 use crate::core::config_dirs::ConfigDirScope;
 use crate::core::herdr_app::CAP_RESUME_REPORT;
-use crate::core::shell::{shell_quote_arg, tab_launch_argv, TabShell};
+use crate::core::shell::{resolve_tab_shell, shell_quote_arg, tab_launch_argv, TabShell};
 use crate::core::tab_exit::pid_alive;
 use crate::core::transcript::locate_transcript_file;
 
@@ -60,6 +60,16 @@ pub fn self_exe() -> String {
 pub fn watched_line(exe: &str, shell: &TabShell, line: &str) -> String {
     let q = shell_quote_arg;
     format!("set +m; {{ {} {WATCH_ARG} $$ {} {} </dev/null >/dev/null 2>&1 & }} 2>/dev/null; set -m; {line}", q(exe), q(&shell.command), q(line))
+}
+
+/// A resume that is typed into a shell the tab already has: watched as well, where the terminal takes reports.
+pub fn typed_line(adapter: &dyn TerminalAdapter, line: &str) -> String {
+    let shell = resolve_tab_shell();
+    if shell.posix && reports_resume(adapter) {
+        watched_line(&self_exe(), &shell, line)
+    } else {
+        line.to_string()
+    }
 }
 
 /// The part a suspended tab's body runs while it waits.
