@@ -69,7 +69,7 @@ See [all commands](/reference/commands), or [how it compares](/guide/what-is-cct
 | **[Orca](https://onorca.dev)** | macOS · Windows | None: cctabs drives Orca through its own `orca` CLI |
 | **[Herdr TUI](https://herdr.dev/tui)** | macOS (Windows: the basics, tested in CI) | None: cctabs drives Herdr TUI through its own `herdr` CLI |
 
-> **Platform status:** cctabs is tested on **macOS** and **Windows 11**. Linux builds ship with every release, but Tabby and Herdr on Linux haven't been tried yet, so they might Just Work.
+> **Platform status:** cctabs is tested on **macOS** and **Windows 11**. On Linux it is tested in Herdr TUI. Tabby and Orca on Linux haven't been tried yet, so they might Just Work.
 >
 > **The [Herdr app](https://herdr.dev) is not Herdr TUI.** It is a separate program (`hc`) that shares no tabs with the TUI, and cctabs does not drive it.
 >

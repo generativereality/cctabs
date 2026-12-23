@@ -336,7 +336,7 @@ the tab still opens — a cosmetic field is never worth failing a spawn over.
 |----------|--------|
 | [Tabby](https://tabby.sh) | ✅ Full support (requires the [`tabby-cctabs`](./tabby-plugin/) companion plugin) |
 | [Orca](https://onorca.dev) | ✅ Supported through Orca's own `orca` CLI, no plugin, on macOS and Windows. No tab colours or `sort` |
-| [Herdr TUI](https://herdr.dev/tui) | ✅ Supported through Herdr TUI's own `herdr` CLI, no plugin, on macOS. A cctabs tab is a Herdr tab, in the workspace you run cctabs from. No tab colours, `sort` or `restart-app` (Herdr's server keeps panes running when you detach). On Windows, new/list/rename/close run in CI under both PowerShells; Linux untested. The [Herdr app](https://herdr.dev) is a separate program (`hc`) that shares no tabs with the TUI, and cctabs does not drive it |
+| [Herdr TUI](https://herdr.dev/tui) | ✅ Supported through Herdr TUI's own `herdr` CLI, no plugin, on macOS and Linux. A cctabs tab is a Herdr tab, in the workspace you run cctabs from. No tab colours, `sort` or `restart-app` (Herdr's server keeps panes running when you detach). On Windows, new/list/rename/close run in CI under both PowerShells. The [Herdr app](https://herdr.dev) is a separate program (`hc`) that shares no tabs with the TUI, and cctabs does not drive it |
 | [Wave Terminal](https://waveterm.dev) | ❌ Withdrawn in 0.5.0 |
 | iTerm2 | Planned |
 | Ghostty | Planned |
