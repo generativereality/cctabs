@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 use anyhow::{anyhow, bail, Result};
 
 use crate::cli::{Arg, Command, Ctx};
+use crate::commands::sessions::tilde_home;
 use crate::commands::manifest::{gather_manifest, manifest_json, GatherOpts};
 use crate::core::adapter::{NewBlock, TerminalAdapter};
 use crate::core::backends::launch_env_for;
@@ -35,6 +36,9 @@ use crate::log;
 const AT_ONCE: usize = 8;
 const STOP_MS: u64 = 20_000;
 const START_MS: u64 = 60_000;
+
+/// Why a shell, an editor or a server stays: nothing to act on, so these are told in one line.
+const NO_CLAUDE: &str = "no Claude is running in it";
 
 pub const COMMAND: Command = Command {
     name: "move",
@@ -95,7 +99,7 @@ fn plan(rows: &[(String, SessionRow)], m: &ManifestResult, only: &[String], take
         } else if row.engine == Some(Engine::Codex) {
             Some("it runs Codex; only Claude tabs move".into())
         } else if row.claude_pid.is_none() && !suspended {
-            Some("no Claude is running in it".into())
+            Some(NO_CLAUDE.into())
         } else if error.is_some() {
             error
         } else if id.is_none() || entry.is_none() {
@@ -318,6 +322,12 @@ fn tabs(n: usize) -> String {
     format!("{n} tab{}", if n == 1 { "" } else { "s" })
 }
 
+fn print_stays(stay: &[Stays]) {
+    for s in stay {
+        log::warn(format!("Stays: {} — {}", s.name, s.why));
+    }
+}
+
 fn run(ctx: &Ctx) -> Result<()> {
     let raw = ctx.str("to").unwrap_or("");
     let Some(to) = terminal_named(raw) else {
@@ -350,24 +360,23 @@ fn run(ctx: &Ctx) -> Result<()> {
         log::warn(format!("No tab named \"{n}\" in {}.", from.display_name()));
     }
     let taken: HashSet<String> = there.get_all_data()?.tab_names.into_values().collect();
-    let (go, mut stay) = plan(&rows, &gathered.result, &only, &taken);
+    let (go, stay) = plan(&rows, &gathered.result, &only, &taken);
 
     log::info(format!("{} → {}: {} to move", from.display_name(), to.display_name(), tabs(go.len())));
     for t in &go {
         let account = t.row.backend.as_deref().or(t.row.config_dir.as_deref()).map(|a| format!("  [{a}]")).unwrap_or_default();
         log::log(format!("  {}{account}{}", t.row.name, if t.suspended { "  (suspended)" } else { "" }));
     }
-    let print_stays = |stay: &[Stays]| {
-        for s in stay {
-            log::warn(format!("Stays: {} — {}", s.name, s.why));
-        }
-    };
+    let (other, blocked): (Vec<Stays>, Vec<Stays>) = stay.into_iter().partition(|s| s.why == NO_CLAUDE);
+    print_stays(&blocked);
+    if !other.is_empty() {
+        let names: Vec<&str> = other.iter().map(|s| s.name.as_str()).collect();
+        log::log(format!("  Without Claude, so not moved: {}", names.join(", ")));
+    }
     if ctx.flag("dry") || go.is_empty() {
-        print_stays(&stay);
         return Ok(());
     }
     if !ctx.flag("yes") {
-        print_stays(&stay);
         if !std::io::stdin().is_terminal() {
             log::fail("Each tab's Claude is stopped and resumed on the other side. Nothing was touched: confirm with the user, then run again with --yes.");
         }
@@ -384,11 +393,12 @@ fn run(ctx: &Ctx) -> Result<()> {
     std::fs::create_dir_all(fleet_dir())?;
     std::fs::write(&saved, manifest_json(&entries))?;
 
-    log::info(format!("If this is interrupted, `cctabs restore --manifest {saved} --create-missing` brings back what is missing."));
+    log::info(format!("If this is interrupted: cctabs restore -c -m {}", tilde_home(&saved)));
 
     let started = Instant::now();
     let records = read_records(None);
     let mut moved = 0;
+    let mut failed: Vec<Stays> = vec![];
     for batch in go.chunks(AT_ONCE) {
         let turns = Turns::default();
         std::thread::scope(|s| {
@@ -410,14 +420,14 @@ fn run(ctx: &Ctx) -> Result<()> {
             for (t, j) in batch.iter().zip(jobs) {
                 match j.join().unwrap_or_else(|_| Err(anyhow!("cctabs failed while moving it"))) {
                     Ok(_) => moved += 1,
-                    Err(e) => stay.push(Stays { name: t.row.name.clone(), why: e.to_string() }),
+                    Err(e) => failed.push(Stays { name: t.row.name.clone(), why: e.to_string() }),
                 }
             }
         });
     }
     here.close_socket();
     there.close_socket();
-    print_stays(&stay);
+    print_stays(&failed);
     log::success(format!("Moved {} to {} in {}s.", tabs(moved), to.display_name(), started.elapsed().as_secs()));
     if moved < go.len() {
         std::process::exit(1);
