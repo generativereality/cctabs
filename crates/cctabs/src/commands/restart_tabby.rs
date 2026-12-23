@@ -214,6 +214,9 @@ fn run_restart_app(ctx: &Ctx) -> anyhow::Result<()> {
         // every pane still running, so there is no app restart to protect tabs from.
         log::fail("Herdr needs no restart-app: detach with ctrl+b q and run `herdr` again; your panes keep running. To restart its server, use `cctabs prepare-reboot` first.");
     }
+    if app.is_none() && detect_terminal() == KnownTerminal::HerdrApp {
+        log::fail("The Herdr app needs no restart-app: its terminals keep running while the window is closed. Quit it and open it again.");
+    }
     let Some(app) = app else { log::fail("Run this from inside a Tabby or Orca tab.") };
     let label = app_label(app);
     if platform == Platform::Win32 {
@@ -379,8 +382,8 @@ fn start_outside_the_pane(log_path: &str, args: &[String]) -> anyhow::Result<()>
 fn run_prepare_reboot(ctx: &Ctx) -> anyhow::Result<()> {
     platform_or_exit();
     let terminal = detect_terminal();
-    if !matches!(terminal, KnownTerminal::Tabby | KnownTerminal::Orca | KnownTerminal::Herdr) {
-        log::fail("Run this from inside a Tabby, Orca or Herdr TUI tab.");
+    if !matches!(terminal, KnownTerminal::Tabby | KnownTerminal::Orca | KnownTerminal::Herdr | KnownTerminal::HerdrApp) {
+        log::fail("Run this from inside a Tabby, Orca, Herdr TUI or Herdr app tab.");
     }
     let adapter = require_adapter();
     save_and_close(
@@ -396,6 +399,7 @@ fn run_prepare_reboot(ctx: &Ctx) -> anyhow::Result<()> {
     let name = match terminal {
         KnownTerminal::Orca => "Orca",
         KnownTerminal::Herdr => "Herdr",
+        KnownTerminal::HerdrApp => "the Herdr app",
         _ => "Tabby",
     };
     log::success(format!("Ready. Restart the computer now. Afterwards, open {name} and run: cctabs restore --pending"));

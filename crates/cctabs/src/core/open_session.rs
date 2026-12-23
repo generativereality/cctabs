@@ -11,13 +11,14 @@ use anyhow::{anyhow, bail, Result};
 use regex::Regex;
 
 use crate::core::account_question::{account_question, settle_account_question, AccountAnswer};
-use crate::core::adapter::{require_adapter, OpenTabOpts, TerminalAdapter};
+use crate::core::adapter::{require_adapter, NewBlock, OpenTabOpts, TerminalAdapter};
 use crate::core::colors::{apply_tab_color, supports_tab_color};
 use crate::core::config::{home_dir, load_config};
 use crate::core::config_dirs::{resolve_path, ConfigDirScope};
 use crate::core::paste_confirm::{count_payload_lines, judge_paste, read_paste_evidence, PasteVerdict};
 use crate::core::session::has_prior_sessions;
 use crate::core::session_status::{auto_mode_dialog_visible, bypass_accept_visible, trust_dialog_state, trust_dialog_visible};
+use crate::core::resume_report::{reports_resume, self_exe, watched_line};
 use crate::core::shell::{env_prefix_for, resolve_tab_shell, shell_quote_arg, tab_launch_argv};
 
 /// What `open_session` opens.
@@ -53,6 +54,8 @@ pub struct OpenSessionOptions {
     /// caller whose user asked for exactly that copy (`profile-copy`); everywhere else the tab is left on the question
     /// with a warning.
     pub continue_in_other_account: bool,
+    /// The workspace to open the tab in, by name (see `OpenTabOpts::workspace`).
+    pub workspace: Option<String>,
 }
 
 /// What [`open_session_reporting`] opened.
@@ -665,6 +668,12 @@ pub fn open_session(opts: &OpenSessionOptions) -> Result<String> {
 
 /// [`open_session`], also reporting what became of Claude's question about another account.
 pub fn open_session_reporting(opts: &OpenSessionOptions) -> Result<OpenedSession> {
+    open_session_on(require_adapter().as_ref(), opts, &|_| {})
+}
+
+/// [`open_session_reporting`] in a given terminal. `on_open` hears of the tab as soon as it exists, before Claude's
+/// startup questions are answered: a caller opening many keeps them in order that way and waits for them together.
+pub fn open_session_on(adapter: &dyn TerminalAdapter, opts: &OpenSessionOptions, on_open: &dyn Fn(&NewBlock)) -> Result<OpenedSession> {
     let tab_name = opts.tab_name.as_str();
     let claude_cmd = opts.claude_cmd.as_str();
     let tail_delay_ms = opts.tail_delay_ms.unwrap_or(2000);
@@ -683,9 +692,6 @@ pub fn open_session_reporting(opts: &OpenSessionOptions) -> Result<OpenedSession
     }
 
     let config = load_config();
-
-    let adapter = require_adapter();
-    let adapter: &dyn TerminalAdapter = adapter.as_ref();
 
     // Optional per-phase timing diagnostics (CCTABS_TIMING=1). Helps profile where the per-tab cost goes during a
     // large `restore`.
@@ -746,17 +752,23 @@ pub fn open_session_reporting(opts: &OpenSessionOptions) -> Result<OpenedSession
             .trim()
             .to_string();
 
+        let mut line = format!("{env_prefix}{claude_core}");
+        if shell.posix && reports_resume(adapter) {
+            line = watched_line(&self_exe(), &shell, &line);
+        }
         let open = adapter.open_tab_direct(&OpenTabOpts {
             cwd: dir.clone(),
             title: tab_name.to_string(),
             command: shell.command.clone(),
-            args: tab_launch_argv(&shell, &format!("{env_prefix}{claude_core}")),
+            args: tab_launch_argv(&shell, &line),
             after_active: opts.after_active,
             color: color.clone(),
             background: opts.background,
+            workspace: opts.workspace.clone(),
         });
         if let Some(open) = open {
             let nb = open?;
+            on_open(&nb);
             mark("openTabDirect");
 
             if is_resume {

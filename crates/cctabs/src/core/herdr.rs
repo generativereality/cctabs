@@ -606,7 +606,15 @@ impl HerdrAdapter {
     /// The workspace a new tab for `dir` goes into: the one cctabs runs in, else one already holding panes at or above
     /// `dir`, else a new one named after the folder — whose own first tab then becomes the new tab, so it isn't left
     /// beside it as an empty shell.
-    fn workspace_for(&self, dir: &str) -> Result<(String, Option<(HerdrTab, HerdrPane)>)> {
+    fn workspace_for(&self, dir: &str, wanted: Option<&str>) -> Result<(String, Option<(HerdrTab, HerdrPane)>)> {
+        if let Some(name) = wanted.filter(|w| !w.is_empty()) {
+            let r = herdr_sync("Reading Herdr workspaces", &["workspace", "list"], TIMEOUT_MS)?;
+            let all: Vec<HerdrWorkspace> = serde_json::from_value(r.get("workspaces").cloned().unwrap_or(Value::Null)).unwrap_or_default();
+            return match all.into_iter().find(|w| w.workspace_id == name || w.label.as_deref() == Some(name)) {
+                Some(w) => Ok((w.workspace_id, None)),
+                None => self.new_workspace(dir, name),
+            };
+        }
         let own = self.current_workspace_id()?;
         if !own.is_empty() {
             return Ok((own, None));
@@ -617,7 +625,12 @@ impl HerdrAdapter {
             return Ok((found, None));
         }
         let base = Path::new(dir).file_name().map(|n| n.to_string_lossy().into_owned()).filter(|n| !n.is_empty()).unwrap_or_else(|| dir.to_string());
-        let r = herdr_sync("Opening a Herdr workspace", &["workspace", "create", "--cwd", dir, "--label", &base, "--no-focus"], TIMEOUT_MS)?;
+        self.new_workspace(dir, &base)
+    }
+
+    /// A new workspace, with the first tab Herdr puts in it.
+    fn new_workspace(&self, dir: &str, label: &str) -> Result<(String, Option<(HerdrTab, HerdrPane)>)> {
+        let r = herdr_sync("Opening a Herdr workspace", &["workspace", "create", "--cwd", dir, "--label", label, "--no-focus"], TIMEOUT_MS)?;
         let ws = r.get("workspace").and_then(|w| w.get("workspace_id")).and_then(|w| w.as_str()).unwrap_or("").to_string();
         let tab = r.get("tab").filter(|t| t.is_object()).and_then(|t| serde_json::from_value::<HerdrTab>(t.clone()).ok());
         let pane = r.get("root_pane").filter(|t| t.is_object()).and_then(|t| serde_json::from_value::<HerdrPane>(t.clone()).ok());
@@ -736,7 +749,7 @@ impl TerminalAdapter for HerdrAdapter {
     fn open_tab_direct(&self, opts: &OpenTabOpts) -> Option<Result<NewBlock>> {
         Some((|| {
             let cwd = real_or(&opts.cwd);
-            let (ws, fresh) = self.workspace_for(&cwd)?;
+            let (ws, fresh) = self.workspace_for(&cwd, opts.workspace.as_deref())?;
             let pane = match fresh {
                 Some((tab, pane)) => {
                     herdr_async("Naming a Herdr tab", &["tab", "rename", &tab.tab_id, &opts.title], TIMEOUT_MS)?;

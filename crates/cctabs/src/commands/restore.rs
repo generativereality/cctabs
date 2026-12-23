@@ -228,8 +228,13 @@ fn run(ctx: &Ctx) -> Result<()> {
         if pending.is_some() && !dry_run {
             let failed = report.as_ref().map_or(0, |r| r.outcomes.iter().filter(|o| **o == RestoreOutcome::Failed).count());
             // The fleet is back: make sure it is the window in front (macOS).
-            if cfg!(target_os = "macos") {
-                let app = if detect_terminal() == KnownTerminal::Orca { RestartableApp::Orca } else { RestartableApp::Tabby };
+            let app = match detect_terminal() {
+                KnownTerminal::Orca => Some(RestartableApp::Orca),
+                // Both Herdrs are where the person typed this.
+                KnownTerminal::Herdr | KnownTerminal::HerdrApp => None,
+                _ => Some(RestartableApp::Tabby),
+            };
+            if let Some(app) = app.filter(|_| cfg!(target_os = "macos")) {
                 bring_app_to_front(app, Platform::Darwin);
             }
             if report.is_some() && failed == 0 {

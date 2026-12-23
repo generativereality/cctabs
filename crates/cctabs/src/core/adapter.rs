@@ -16,6 +16,7 @@ use anyhow::Result;
 use serde::Serialize;
 
 use crate::core::herdr::HerdrAdapter;
+use crate::core::herdr_app::HerdrAppAdapter;
 use crate::core::input_draft::DraftState;
 use crate::core::orca::OrcaAdapter;
 use crate::core::tabby::TabbyAdapter;
@@ -66,6 +67,9 @@ pub struct OpenTabOpts {
     /// `tab-focus`; without it the new tab stays in front, with one warning. Not for batch opens (restore): a focus
     /// change between two creates can starve the next tab of the focus it starts on.
     pub background: bool,
+    /// The workspace to open it in, by name, made when there is none. `None`: the backend's own choice. Only the Herdr
+    /// adapters look at it.
+    pub workspace: Option<String>,
 }
 
 /// The optional members of the TS interface, for [`TerminalAdapter::implements`].
@@ -211,6 +215,7 @@ pub fn optional_adapter() -> Option<Box<dyn TerminalAdapter>> {
         KnownTerminal::Tabby => Some(Box::new(TabbyAdapter::new())),
         KnownTerminal::Orca => Some(Box::new(OrcaAdapter::new())),
         KnownTerminal::Herdr => Some(Box::new(HerdrAdapter::new())),
+        KnownTerminal::HerdrApp => Some(Box::new(HerdrAppAdapter::new())),
         _ => None,
     }
 }
@@ -224,6 +229,7 @@ pub fn require_adapter() -> Box<dyn TerminalAdapter> {
         KnownTerminal::Tabby => Box::new(TabbyAdapter::new()),
         KnownTerminal::Orca => Box::new(OrcaAdapter::new()),
         KnownTerminal::Herdr => Box::new(HerdrAdapter::new()),
+        KnownTerminal::HerdrApp => Box::new(HerdrAppAdapter::new()),
         KnownTerminal::Wave => {
             print_wave_withdrawn_error();
             std::process::exit(1)
