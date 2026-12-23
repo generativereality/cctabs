@@ -465,7 +465,7 @@ fn run(ctx: &Ctx) -> anyhow::Result<()> {
         if n.observed && !n.submitted {
             // Accepted, watched, and no turn started within the wait: the text may be sitting in the box. Say so
             // rather than print a success.
-            close_and_fail(adapter, format!("{who}: the text was accepted but Orca saw no turn start ({}). Check the tab before re-sending — it may be in the input box.", n.detail));
+            close_and_fail(adapter, format!("{who}: the text was accepted but no turn was seen to start ({}). Check the tab before re-sending — it may be in the input box.", n.detail));
         }
     }
     if send_enter && native.is_none() {
