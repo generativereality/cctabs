@@ -149,6 +149,25 @@ pub fn orca_bin_path() -> String {
 
 const TIMEOUT_MS: u64 = 60_000;
 
+/// What `terminal list` answers while a terminal of the same workspace is still being started, which is most of the
+/// time right after a restart (measured 2026-12-24, Orca 1.4.321). It clears by itself.
+const STILL_STARTING: &str = "terminal_surface_ownership_unavailable";
+const STILL_STARTING_WAIT: Duration = Duration::from_secs(15);
+
+/// Ask again while Orca says a terminal is still starting. Any other answer, or that one after `wait`, is returned.
+fn once_started<T>(wait: Duration, pause: Duration, mut ask: impl FnMut() -> Result<T>) -> Result<T> {
+    let deadline = Instant::now() + wait;
+    loop {
+        let r = ask();
+        let starting = matches!(&r, Err(e) if e.downcast_ref::<OrcaCommandError>()
+            .is_some_and(|e| e.code.as_deref() == Some(STILL_STARTING) || e.reason.starts_with(STILL_STARTING)));
+        if !starting || Instant::now() >= deadline {
+            return r;
+        }
+        std::thread::sleep(pause);
+    }
+}
+
 fn run_orca(args: &[&str], timeout_ms: u64) -> RunOutput {
     let mut all: Vec<&str> = args.to_vec();
     all.push("--json");
@@ -721,7 +740,9 @@ impl OrcaAdapter {
     }
 
     fn terminals(&self) -> Result<Vec<OrcaTerminal>> {
-        let r = orca_sync("Reading Orca terminals", &["terminal", "list", "--limit", "10000", "--include-visual-layouts"], TIMEOUT_MS)?;
+        let r = once_started(STILL_STARTING_WAIT, Duration::from_millis(200), || {
+            orca_sync("Reading Orca terminals", &["terminal", "list", "--limit", "10000", "--include-visual-layouts"], TIMEOUT_MS)
+        })?;
         let Some(list) = r.get("terminals").filter(|t| t.is_array()) else {
             return Err(OrcaCommandError::new("Reading Orca terminals", None, "the answer has no `terminals` list").into());
         };
@@ -1252,6 +1273,39 @@ mod tests {
     }
     fn strs(v: &[&str]) -> Vec<String> {
         v.iter().map(|s| s.to_string()).collect()
+    }
+
+    // once_started
+    fn refusal(code: Option<&str>, reason: &str) -> anyhow::Error {
+        OrcaCommandError::new("Reading Orca terminals", code.map(String::from), reason).into()
+    }
+    #[test]
+    fn asks_again_while_orca_is_still_starting_a_terminal() {
+        let mut n = 0;
+        let r = once_started(Duration::from_secs(5), Duration::ZERO, || {
+            n += 1;
+            match n {
+                1 => Err(refusal(Some("runtime_error"), STILL_STARTING)),
+                2 => Err(refusal(Some(STILL_STARTING), "not yet")),
+                _ => Ok(n),
+            }
+        });
+        assert_eq!(r.unwrap(), 3);
+    }
+    #[test]
+    fn any_other_refusal_is_returned_at_once() {
+        let mut n = 0;
+        let r: Result<()> = once_started(Duration::from_secs(5), Duration::ZERO, || {
+            n += 1;
+            Err(refusal(Some("selector_not_found"), "selector_not_found"))
+        });
+        assert!(r.is_err());
+        assert_eq!(n, 1);
+    }
+    #[test]
+    fn gives_up_with_orcas_own_words_when_it_never_starts() {
+        let r: Result<()> = once_started(Duration::ZERO, Duration::ZERO, || Err(refusal(None, STILL_STARTING)));
+        assert!(r.unwrap_err().to_string().contains(STILL_STARTING));
     }
 
     // parseEnvelope
