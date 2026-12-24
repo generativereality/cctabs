@@ -3,7 +3,7 @@
 All notable changes to **cctabs** are listed here. The user-facing version of this
 page lives at [cctabs.com/changelog](https://cctabs.com/changelog).
 
-## Unreleased
+## 0.11.1 — 2026-12-24
 
 - **Orca: `restore`, `resume`, `wake` and `move` bring a tab back on its own Claude account.** Orca starts new tabs on the account selected in its account menu. A tab opened without `-b` came back on that one, whichever account it had been using, without a word. cctabs now reads from the conversation which account it belongs to. If that account is not signed in on this computer, cctabs says so and the tab opens on the selected one. A new tab without `-b` still starts on the account selected in Orca.
 - **`-b anthropic` always means your default account.** In Orca it used the selected account.
