@@ -1,0 +1,13 @@
+name: powershell line check
+on: { push: { branches: [tmp/powershell-alias-check] } }
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    strategy: { fail-fast: false, matrix: { sh: [pwsh, powershell] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install -g @anthropic-ai/claude-code
+        shell: bash
+      - run: ${{ matrix.sh }} -NoProfile -ExecutionPolicy Bypass -File check.ps1 ${{ matrix.sh }}
+        shell: cmd
