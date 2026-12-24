@@ -59,6 +59,6 @@ Herdr is two programs. The app and the TUI are separate, and they don't share ag
 - **Give two sessions that edit the same repo separate copies**, with `git worktree`, or one of the tools that does it for you.
 - **Watch your limits.** Every session counts against the same plan.
 
-Rebooting with all of this open? [How to get every session back](/restore-claude-code-sessions-after-a-reboot).
+Rebooting with all of this open? [How to get every session back](/restore-claude-code-sessions-after-a-reboot). More than one account? [How to use them at the same time](/multiple-claude-code-accounts).
 
 *Read from each tool's own documentation in December 2026: [Claude Desktop](https://code.claude.com/docs/en/desktop), [agent view](https://code.claude.com/docs/en/agent-view), [Orca](https://orca.dev/docs), [Herdr](https://herdr.dev/guide/), [Herdr TUI](https://herdr.dev/docs/), [cmux](https://cmux.com/docs/getting-started), [Claude Squad](https://github.com/smtg-ai/claude-squad), [cctabs](https://github.com/generativereality/cctabs). Something out of date? [Tell us](https://github.com/generativereality/cctabs/issues).*

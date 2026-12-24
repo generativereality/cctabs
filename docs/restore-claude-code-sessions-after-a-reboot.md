@@ -67,6 +67,6 @@ In Herdr TUI on a Mac, three sessions that had been shut down were all running a
 
 **A lot of tabs?** Add `--suspended`. Every tab comes back named but asleep, and Claude starts when you press Enter in it.
 
-cctabs is free and open source: [install it](/guide/getting-started) or [see how it works](https://github.com/generativereality/cctabs). Choosing between the tools above? [We compared them](/many-claude-code-sessions).
+cctabs is free and open source: [install it](/guide/getting-started) or [see how it works](https://github.com/generativereality/cctabs). Choosing between the tools above? [We compared them](/many-claude-code-sessions). More than one account? [How to use them at the same time](/multiple-claude-code-accounts).
 
 *Last checked in December 2026.*
