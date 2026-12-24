@@ -19,7 +19,7 @@ use crate::core::paste_confirm::{count_payload_lines, judge_paste, read_paste_ev
 use crate::core::session::has_prior_sessions;
 use crate::core::session_status::{auto_mode_dialog_visible, bypass_accept_visible, trust_dialog_state, trust_dialog_visible};
 use crate::core::resume_report::{reports_resume, self_exe, watched_line};
-use crate::core::shell::{env_prefix_for, resolve_tab_shell, shell_quote_arg, tab_launch_argv};
+use crate::core::shell::{env_prefix_for, posix_env_prefix, resolve_tab_shell, shell_quote_arg, tab_launch_argv};
 
 /// What `open_session` opens.
 #[derive(Debug, Clone, Default)]
@@ -83,10 +83,7 @@ fn json_str(s: &str) -> String {
 }
 
 fn shell_quote_env(env: &[(String, String)]) -> String {
-    if env.is_empty() {
-        return String::new();
-    }
-    env.iter().map(|(k, v)| format!("{k}={}", json_str(v))).collect::<Vec<_>>().join(" ") + " "
+    posix_env_prefix(&resolve_tab_shell().command, env, &json_str)
 }
 
 /// What a tab shows right now: its SCREEN when the plugin can report it, else the tail of its output stream.

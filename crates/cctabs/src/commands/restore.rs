@@ -24,7 +24,8 @@ use crate::cli::{Arg, Command, Ctx};
 use crate::core::resume_report::typed_line;
 use crate::core::account_question::account_question;
 use crate::core::adapter::{require_adapter, AdapterMethod, TerminalAdapter};
-use crate::core::backends::{launch_env_for, resolve_backend};
+use crate::core::backends::resolve_backend;
+use crate::core::orca_accounts::launch_env_for_session;
 use crate::core::claude_procs::{live_session_pids, read_process_table, rows_or_unknown, ProcRow, ProcTab};
 use crate::core::codex::{codex_status, CodexArgs, Engine};
 use crate::core::codex_sessions::{codex_live_session_pids, match_codex_tabs, read_codex_sessions, CodexSession};
@@ -40,7 +41,7 @@ use crate::core::restore_plan::{build_desired_order, plan_restore, PlanDeps, Pla
 use crate::core::session::{locate_session_by_id, reset_title_index_cache, resolve_tab_session, NamedSessionSearch};
 use crate::core::session_dir::session_dir_from_transcript;
 use crate::core::session_rows::collect_session_rows;
-use crate::core::shell::{platform_name, resolve_tab_shell, shell_quote_arg};
+use crate::core::shell::{platform_name, posix_env_prefix, resolve_tab_shell, shell_quote_arg};
 use crate::core::suspend::{placeholder_sessions, read_records, SuspendRecord};
 use crate::core::suspend_ops::{
     install_placeholder_in_shell, open_placeholder_tab, placeholder_shell_or_throw, suspended_tabs_in, CAP_SUSPEND_BY_NEW_TAB,
@@ -379,6 +380,16 @@ pub fn run_restore_with(
     proc_rows: Option<Vec<ProcRow>>,
 ) -> Result<Option<RestoreReport>> {
     let dry_run = req.dry_run;
+    // A tab the terminal has not started yet has no shell to look at, so it would be missing from everything below.
+    if let Some(unloaded) = adapter.load_tabs(dry_run) {
+        let names = unloaded?;
+        if dry_run && !names.is_empty() {
+            log::warn(format!(
+                "Not started since the terminal was opened, so not in this list: {}. A real restore starts them first.",
+                names.join(", ")
+            ));
+        }
+    }
     let data = adapter.get_all_data()?;
     let current_tab = adapter.current_tab_id()?;
 
@@ -1431,7 +1442,7 @@ fn execute_plan(
                     // is part of what it asked for.
                     None => format!("claude{}", permission_mode_flag(p)),
                 };
-                let launch = launch_env_for(p.backend.as_deref(), p.config_dir.as_deref());
+                let launch = launch_env_for_session(p.backend.as_deref(), p.config_dir.as_deref(), p.session_id.as_deref());
                 if p.entry.engine == Some(Engine::Codex) {
                     return open_codex_session(&OpenCodexOptions {
                         tab_name: p.entry.name.clone(),
@@ -1852,7 +1863,7 @@ pub fn build_resume_command(p: &PlannedEntry, extra_flags: &str) -> Result<Strin
         )?;
         return Ok(if shell.posix { format!("cd {} && {body}", shell_quote_arg(&dir)) } else { body });
     }
-    let launch = launch_env_for(p.backend.as_deref(), p.config_dir.as_deref());
+    let launch = launch_env_for_session(p.backend.as_deref(), p.config_dir.as_deref(), p.session_id.as_deref());
     let env_prefix = launch.env.as_deref().map(shell_quote_env).unwrap_or_default();
     let model_part = launch.model.as_deref().map(|m| format!(" --model {}", json_str(m))).unwrap_or_default();
     Ok(format!(
@@ -1909,16 +1920,14 @@ pub fn color_for_entry_with(
 
 /// `KEY="value" ` prefix for a shell command, matching how `resume` builds it.
 fn shell_quote_env(env: &[(String, String)]) -> String {
-    if env.is_empty() {
-        return String::new();
-    }
-    env.iter().map(|(k, v)| format!("{k}={}", json_str(v))).collect::<Vec<_>>().join(" ") + " "
+    posix_env_prefix(&resolve_tab_shell().command, env, &json_str)
 }
 
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::backends::launch_env_for;
 
     #[test]
     fn refuses_to_restore_without_knowing_what_already_runs() {

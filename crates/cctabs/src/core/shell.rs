@@ -122,20 +122,45 @@ pub fn tab_launch_argv(shell: &TabShell, body: &str) -> Vec<String> {
     vec!["/k".into(), body.into()]
 }
 
+/// What "the default account" takes: Claude Code run WITHOUT `CLAUDE_CONFIG_DIR`. Neither an empty value nor `~/.claude`
+/// is that (with the second, Claude looks for its settings file inside the folder). An empty `CLAUDE_CONFIG_DIR` in a
+/// launch env means this. Orca's two go with it: its `claude` shell function puts the selected account back otherwise.
+const DEFAULT_ACCOUNT_UNSETS: [&str; 3] = ["CLAUDE_CONFIG_DIR", "ORCA_CLAUDE_PROFILE_POINTER", "ORCA_CLAUDE_INJECTED_CONFIG_DIR"];
+
+fn is_default_account(k: &str, v: &str) -> bool {
+    k == "CLAUDE_CONFIG_DIR" && v.is_empty()
+}
+
+/// The `KEY=value ` prefix of a line for a POSIX shell, values quoted by `quote`. Entries in the given order.
+pub fn posix_env_prefix(shell_command: &str, env: &[(String, String)], quote: &dyn Fn(&str) -> String) -> String {
+    let mut out = String::new();
+    if env.iter().any(|(k, v)| is_default_account(k, v)) {
+        if shell_command.rsplit('/').next() == Some("fish") {
+            out += &format!("set -e {}; ", DEFAULT_ACCOUNT_UNSETS.join(" "));
+        } else {
+            out += &format!("unset {} && ", DEFAULT_ACCOUNT_UNSETS.join(" "));
+        }
+    }
+    for (k, v) in env.iter().filter(|(k, v)| !is_default_account(k, v)) {
+        out += &format!("{k}={} ", quote(v));
+    }
+    out
+}
+
 /// `KEY="value" ` prefix (POSIX) or `set "KEY=value" && ` (cmd). Entries in the given order.
 pub fn env_prefix_for(shell: &TabShell, env: &[(String, String)]) -> String {
-    if env.is_empty() {
-        return String::new();
-    }
     if shell.posix {
-        env.iter()
-            .map(|(k, v)| format!("{k}={}", serde_json::to_string(v).unwrap_or_default()))
-            .collect::<Vec<_>>()
-            .join(" ")
-            + " "
-    } else {
-        env.iter().map(|(k, v)| format!("set \"{k}={v}\"")).collect::<Vec<_>>().join(" && ") + " && "
+        return posix_env_prefix(&shell.command, env, &|v| serde_json::to_string(v).unwrap_or_default());
     }
+    let mut out = String::new();
+    if env.iter().any(|(k, v)| is_default_account(k, v)) {
+        // `&`, not `&&`: cmd reports an error for clearing a variable that was not set.
+        out += &DEFAULT_ACCOUNT_UNSETS.map(|k| format!("set \"{k}=\" & ")).concat();
+    }
+    for (k, v) in env.iter().filter(|(k, v)| !is_default_account(k, v)) {
+        out += &format!("set \"{k}={v}\" && ");
+    }
+    out
 }
 
 #[cfg(test)]
@@ -258,5 +283,18 @@ mod tests {
     #[test]
     fn shell_quote_escapes_embedded_single_quotes() {
         assert_eq!(shell_quote_arg("it's"), "'it'\\''s'");
+    }
+
+    #[test]
+    fn an_empty_config_dir_unsets_it_instead_of_setting_it_empty() {
+        let e = env(&[("CLAUDE_CONFIG_DIR", ""), ("A", "b")]);
+        let u = "CLAUDE_CONFIG_DIR ORCA_CLAUDE_PROFILE_POINTER ORCA_CLAUDE_INJECTED_CONFIG_DIR";
+        assert_eq!(env_prefix_for(&ts("/bin/zsh", true), &e), format!("unset {u} && A=\"b\" "));
+        assert_eq!(env_prefix_for(&ts("/usr/bin/fish", true), &e), format!("set -e {u}; A=\"b\" "));
+        assert_eq!(
+            env_prefix_for(&ts("cmd.exe", false), &e),
+            "set \"CLAUDE_CONFIG_DIR=\" & set \"ORCA_CLAUDE_PROFILE_POINTER=\" & set \"ORCA_CLAUDE_INJECTED_CONFIG_DIR=\" & set \"A=b\" && "
+        );
+        assert_eq!(env_prefix_for(&ts("/bin/zsh", true), &env(&[("OTHER", "")])), "OTHER=\"\" ");
     }
 }
