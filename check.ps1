@@ -8,8 +8,10 @@ New-Item -Force -ItemType Directory "$HOME\.claude-work" | Out-Null
 $utf8 = New-Object System.Text.UTF8Encoding $false
 [IO.File]::WriteAllText("$HOME\.claude-work\.credentials.json", '{"claudeAiOauth":{"accessToken":"made-up","refreshToken":"made-up","expiresAt":1893456000000,"scopes":["user:inference","user:profile"],"subscriptionType":"max"}}', $utf8)
 [IO.File]::WriteAllText("$HOME\.claude-work\.claude.json", '{"hasCompletedOnboarding":true,"oauthAccount":{"accountUuid":"00000001-0000-4000-8000-000000000001","emailAddress":"work@example.com","organizationUuid":"00000001-0000-4000-8000-000000000001"}}', $utf8)
-foreach ($p in 'RemoteSigned','Restricted') {
-  "=== new window, execution policy $p"
-  & $sh -ExecutionPolicy $p -Command 'Get-Command claude | Format-List CommandType,Source; "--- claude-work"; claude-work auth status; "--- variable after: [$env:CLAUDE_CONFIG_DIR]"; "--- claude"; claude auth status; "--- arguments"; claude-work --version' 2>&1 | Out-String -Width 200
-}
+$inner = "(Get-Command claude).Source; '--- claude-work'; claude-work auth status; '--- variable after: [' + `$env:CLAUDE_CONFIG_DIR + ']'; '--- claude'; claude auth status; '--- arguments'; claude-work --version"
+"=== as set by a user: Set-ExecutionPolicy -Scope CurrentUser RemoteSigned"
+& $sh -NoProfile -Command "Set-ExecutionPolicy -Scope CurrentUser RemoteSigned -Force" 2>&1 | Out-String
+Remove-Item Env:PSExecutionPolicyPreference -ErrorAction SilentlyContinue
+& $sh -Command "Get-ExecutionPolicy -List | Out-String; $inner" 2>&1 | Out-String -Width 200
+"=== default folder made?"; Get-ChildItem -Force "$HOME" -Filter ".claude*" | Select-Object -ExpandProperty Name
 exit 0
