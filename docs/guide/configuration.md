@@ -111,6 +111,9 @@ the default back.
 
 ### Multiple Claude accounts
 
+New to this, or want it without cctabs? See
+[how to use multiple Claude Code accounts at the same time](/multiple-claude-code-accounts).
+
 A preset that sets `env_CLAUDE_CONFIG_DIR` puts its sessions in that directory
 rather than `~/.claude/projects`. cctabs searches every config dir it knows about
 — the default one plus each one named by a preset — so those sessions show up in
