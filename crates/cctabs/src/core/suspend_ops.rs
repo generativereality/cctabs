@@ -14,7 +14,7 @@ use regex::Regex;
 
 use crate::core::account_question::account_question;
 use crate::core::adapter::{AdapterMethod, NewBlock, OpenTabOpts, PromptDelivery, TerminalAdapter, WorkspaceMatch};
-use crate::core::backends::launch_env_for;
+use crate::core::orca_accounts::launch_env_for_session;
 use crate::core::claude_procs::{live_session_pids, match_tabs_to_claude, read_process_table, ProcRow, ProcTab};
 use crate::core::codex::{codex_ready, codex_trust_dialog, strip_ws, Engine};
 use crate::core::codex_placeholder::cmd_codex_placeholder;
@@ -174,7 +174,7 @@ fn placeholder_detail(session_id: &str, dir: &str) -> String {
 
 /// Build the placeholder for a record, from the current config.
 pub fn placeholder_spec_for(rec: &SuspendRecord) -> Result<PlaceholderSpec> {
-    let launch = launch_env_for(rec.backend.as_deref(), rec.config_dir.as_deref());
+    let launch = launch_env_for_session(rec.backend.as_deref(), rec.config_dir.as_deref(), Some(&rec.session_id));
     let dir = std::path::Path::new(&rec.dir);
     let config = load_config();
     Ok(PlaceholderSpec {

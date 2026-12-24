@@ -113,10 +113,18 @@ fn env_set(env: &mut Env, key: &str, value: &str) {
     }
 }
 
+/// The preset that is Claude Code as it comes: its own API connection and its default account.
+const DEFAULT_BACKEND: &str = "anthropic";
+
 /// Build the env map for a launch: the preset's own vars plus the marker above.
 pub fn backend_env_with_marker(name: &str, backend: &BackendSpec) -> Env {
     let mut env = backend.env.clone();
     env_set(&mut env, "CCTABS_ACTIVE_BACKEND", name);
+    // The default preset means the default account, also where the terminal has put another one in the tab's
+    // environment (Orca does, for the account selected there). Empty is "unset": see shell::posix_env_prefix.
+    if name == DEFAULT_BACKEND && env_get(&env, "CLAUDE_CONFIG_DIR").is_none() {
+        env_set(&mut env, "CLAUDE_CONFIG_DIR", "");
+    }
     env
 }
 
@@ -272,7 +280,14 @@ mod tests {
 
     #[test]
     fn the_marker_is_added_to_the_presets_env() {
+        let spec = BackendSpec { env: vec![("A".into(), "b".into())], model: String::new(), description: None, color: None };
+        assert_eq!(backend_env_with_marker("mine", &spec), vec![("A".into(), "b".into()), ("CCTABS_ACTIVE_BACKEND".into(), "mine".into())]);
+    }
+
+    #[test]
+    fn the_default_preset_asks_for_the_default_account_by_unsetting_the_folder() {
         let spec = builtin("anthropic").unwrap();
-        assert_eq!(backend_env_with_marker("anthropic", &spec), vec![("CCTABS_ACTIVE_BACKEND".into(), "anthropic".into())]);
+        assert_eq!(env_get(&backend_env_with_marker("anthropic", &spec), "CLAUDE_CONFIG_DIR"), Some(""));
+        assert_eq!(env_get(&backend_env_with_marker("kimi", &spec), "CLAUDE_CONFIG_DIR"), None);
     }
 }

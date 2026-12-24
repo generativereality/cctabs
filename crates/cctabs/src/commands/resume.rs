@@ -25,7 +25,8 @@ use crate::core::session::{find_sessions_by_name, list_session_names, locate_ses
 use crate::core::session_copy::{archive_project_dir, execute_session_copy, project_dir_has_transcripts, remove_source_session};
 use crate::core::session_relocate::{plan_resume_relocation, RelocationDecision};
 use crate::core::session_rows::{collect_session_rows, SessionRow};
-use crate::core::shell::shell_quote_arg;
+use crate::core::orca_accounts::launch_env_for_session;
+use crate::core::shell::{posix_env_prefix, resolve_tab_shell, shell_quote_arg};
 use crate::core::suspend_ops::{suspended_tabs_in, WakeTarget};
 use crate::log;
 use crate::types::SessionStatus;
@@ -61,10 +62,7 @@ fn json_str(s: &str) -> String {
 }
 
 fn shell_quote_env(env: &[(String, String)]) -> String {
-    if env.is_empty() {
-        return String::new();
-    }
-    env.iter().map(|(k, v)| format!("{k}={}", json_str(v))).collect::<Vec<_>>().join(" ") + " "
+    posix_env_prefix(&resolve_tab_shell().command, env, &json_str)
 }
 
 /// JS `Math.round`: halves go up.
@@ -463,6 +461,9 @@ fn run(ctx: &Ctx) -> anyhow::Result<()> {
         // A config dir nothing has a preset for: pass it through directly, so the resume at least looks for the
         // session where it actually lives.
         env_vars = Some(vec![("CLAUDE_CONFIG_DIR".into(), cd.clone())]);
+    } else {
+        // Claude's own folder and no preset: back to the account that owns the conversation.
+        env_vars = launch_env_for_session(None, None, session_id.as_deref()).env;
     }
     let color = match resolve_color_preference(ctx.str("color"), backend_color.as_deref(), default_color) {
         Ok(c) => c,

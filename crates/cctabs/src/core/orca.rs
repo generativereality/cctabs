@@ -335,6 +335,25 @@ pub fn tab_titles_from_layouts(layouts: &Value) -> HashMap<String, String> {
     out
 }
 
+/// The tabs Orca lists but has not started since it was opened: after a restart it starts a tab when it is first shown,
+/// and until then the tab has no process. A closed tab that is still listed is not in the layouts. Pure.
+pub fn unstarted_terminals<'a>(terminals: &'a [OrcaTerminal], tab_titles: &HashMap<String, String>) -> Vec<&'a OrcaTerminal> {
+    terminals
+        .iter()
+        .filter(|t| t.connected == Some(false) && !t.orphaned.unwrap_or(false) && non_empty(&t.pty_id).is_none() && tab_titles.contains_key(&t.tab_id))
+        .collect()
+}
+
+/// The `CLAUDE_CONFIG_DIR` of every Claude account Orca manages. Empty when there are none or this Orca can't say.
+pub fn managed_claude_homes() -> Vec<String> {
+    orca_sync("Reading Orca accounts", &["account", "list", "--agent", "claude"], TIMEOUT_MS).map(|r| homes_in(&r)).unwrap_or_default()
+}
+
+fn homes_in(r: &Value) -> Vec<String> {
+    let accounts = r.get("accounts").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]);
+    accounts.iter().filter_map(|a| a.get("home").and_then(Value::as_str)).filter(|h| !h.is_empty()).map(String::from).collect()
+}
+
 /// The name cctabs knows a pane by: its tab's title, which is what the tab bar shows and what `terminal rename` sets.
 /// A terminal row's own `title` is the PANE title, which follows the program's OSC title (Claude writes its session
 /// name there) — so after a rename it still shows the old name. In a split tab the panes share one tab title, and a
@@ -722,7 +741,9 @@ impl OrcaAdapter {
         }
         // On Windows the pid Orca reports IS the pane's shell, a direct child of Orca.exe (measured 2026-11-04:
         // powershell.exe / cmd.exe / Git's bash.exe launcher) — there is no login process to see past, and no `ps`.
-        let unmapped: Vec<u32> = if cfg!(windows) {
+        // On Linux too (measured 2026-12-24), and there the one child of the shell is the agent: taken for the shell,
+        // it made a tab look closed the moment its Claude exited.
+        let unmapped: Vec<u32> = if !cfg!(target_os = "macos") {
             vec![]
         } else {
             let st = self.st();
@@ -807,6 +828,48 @@ impl OrcaAdapter {
         Ok(self.st().agent_rows.as_ref().and_then(|(_, m)| m.get(&pane_key_of(&t)).cloned()))
     }
 
+    /// See [`TerminalAdapter::load_tabs`]. Orca starts a tab when it is shown, so each is shown in turn, and the tab
+    /// this runs in is put back in front.
+    fn start_unstarted(&self, dry: bool) -> Result<Vec<String>> {
+        let unstarted = |all: &[OrcaTerminal]| -> Vec<(String, String)> {
+            let titles = self.st().tab_titles.clone();
+            unstarted_terminals(all, &titles).into_iter().map(|t| (t.handle.clone(), pane_name(t, &titles, 1))).collect()
+        };
+        let waiting = unstarted(&self.terminals()?);
+        let names = waiting.iter().map(|(_, n)| n.clone()).collect();
+        if dry || waiting.is_empty() {
+            return Ok(names);
+        }
+        crate::log::info(format!("Starting {} tab(s) Orca has not opened since it was restarted…", waiting.len()));
+        let me = self.current_tab_id()?;
+        // One at a time, waiting for each: shown in quick succession, Orca starts only some of them (7 of 14, measured).
+        let mut left = Vec::new();
+        for (handle, name) in &waiting {
+            let started = self.focus(&block_id_of(handle)).is_ok() && {
+                let deadline = Instant::now() + Duration::from_secs(5);
+                loop {
+                    if !unstarted(&self.terminals()?).iter().any(|(h, _)| h == handle) {
+                        break true;
+                    }
+                    if Instant::now() > deadline {
+                        break false;
+                    }
+                    std::thread::sleep(Duration::from_millis(150));
+                }
+            };
+            if !started {
+                left.push(name.clone());
+            }
+        }
+        if !left.is_empty() {
+            crate::log::warn(format!("Orca did not start: {}. Click each once, then run this again.", left.join(", ")));
+        }
+        if !me.is_empty() {
+            let _ = self.focus(&me);
+        }
+        Ok(names)
+    }
+
     /// Bring a pane's tab to the front.
     pub fn focus(&self, block_id: &str) -> Result<()> {
         orca_async("Switching Orca terminal", &["terminal", "switch", "--terminal", &handle_of(block_id)], TIMEOUT_MS)?;
@@ -854,6 +917,10 @@ impl TerminalAdapter for OrcaAdapter {
     }
 
     fn close_socket(&self) {}
+
+    fn load_tabs(&self, dry: bool) -> Option<Result<Vec<String>>> {
+        Some(self.start_unstarted(dry))
+    }
 
     fn blocks_list(&self) -> Result<Vec<Block>> {
         let t = self.terminals()?;
@@ -1236,6 +1303,22 @@ mod tests {
     #[test]
     fn drops_closed_orphaned_disconnected_handles() {
         assert!(blocks_from_terminals(&[t(json!({ "orphaned": true })), t(json!({ "handle": "b", "connected": false }))], &HashMap::new(), &same, &always).is_empty());
+    }
+    #[test]
+    fn an_unstarted_tab_is_one_still_in_the_layout_with_no_process() {
+        let all = [
+            t(json!({ "handle": "new", "tabId": "t1", "ptyId": null, "connected": false })),
+            t(json!({ "handle": "live", "tabId": "t2" })),
+            t(json!({ "handle": "closed", "tabId": "gone", "ptyId": null, "connected": false })),
+            t(json!({ "handle": "orphan", "tabId": "t1", "ptyId": null, "connected": false, "orphaned": true })),
+        ];
+        let titles = HashMap::from([("t1".to_string(), "blog".to_string()), ("t2".to_string(), "shop".to_string())]);
+        assert_eq!(unstarted_terminals(&all, &titles).iter().map(|t| t.handle.as_str()).collect::<Vec<_>>(), vec!["new"]);
+    }
+    #[test]
+    fn reads_the_homes_of_the_accounts_orca_manages() {
+        assert_eq!(homes_in(&json!({ "accounts": [{ "home": "/a" }, { "id": "x" }, { "home": "" }], "activeAccountId": "1" })), vec!["/a"]);
+        assert!(homes_in(&json!({})).is_empty());
     }
     #[test]
     fn drops_a_pane_whose_shell_has_exited_even_while_orca_still_lists_it() {

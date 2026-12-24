@@ -32,6 +32,7 @@ pub mod open_codex;
 pub mod open_harness;
 pub mod open_session;
 pub mod orca;
+pub mod orca_accounts;
 pub mod paste_confirm;
 pub mod plugin_request;
 pub mod rename_plan;

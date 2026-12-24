@@ -36,7 +36,7 @@ use crate::core::config::home_dir;
 use crate::core::session::pjoin;
 use crate::core::session_status::{is_suspended, Placeholder, SuspendSignals, SUSPEND_MARKER};
 use crate::core::resume_report::{asleep_line, clear_line, watched_line};
-use crate::core::shell::{resolve_tab_shell, shell_quote_arg, TabShell};
+use crate::core::shell::{posix_env_prefix, resolve_tab_shell, shell_quote_arg, TabShell};
 use crate::types::PermissionMode;
 
 /// Token at the head of every placeholder's command line.
@@ -221,8 +221,7 @@ pub fn placeholder_claude_line(spec: &PlaceholderSpec) -> String {
         .unwrap_or_default();
         return std::iter::once("codex".to_string()).chain(args.iter().map(|a| q(a))).collect::<Vec<_>>().join(" ");
     }
-    let mut words: Vec<String> = spec.env.iter().map(|(k, v)| format!("{k}={}", q(v))).collect();
-    words.push("claude".into());
+    let mut words: Vec<String> = vec!["claude".into()];
     words.extend(spec.extra_flags.iter().map(|f| q(f)));
     words.extend(["--resume".to_string(), spec.session_id.clone(), "--name".to_string(), q(&spec.name)]);
     if let Some(m) = spec.model.as_deref().filter(|m| !m.is_empty()) {
@@ -231,7 +230,7 @@ pub fn placeholder_claude_line(spec: &PlaceholderSpec) -> String {
     if let Some(p) = spec.permission_mode {
         words.extend(["--permission-mode".to_string(), p.as_str().to_string()]);
     }
-    words.join(" ")
+    posix_env_prefix(&resolve_tab_shell().command, &spec.env, &q) + &words.join(" ")
 }
 
 /// The placeholder's shell body. Pure.

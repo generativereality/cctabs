@@ -16,7 +16,7 @@ use crate::cli::{Arg, Command, Ctx};
 use crate::commands::sessions::tilde_home;
 use crate::commands::manifest::{gather_manifest, manifest_json, GatherOpts};
 use crate::core::adapter::{NewBlock, TerminalAdapter};
-use crate::core::backends::launch_env_for;
+use crate::core::orca_accounts::launch_env_for_session;
 use crate::core::claude_procs::{claude_procs_of, descendants_of, live_session_of, live_session_pids, read_process_table, registered_session_of, rows_or_unknown};
 use crate::core::codex::Engine;
 use crate::core::config_dirs::default_config_root;
@@ -211,7 +211,7 @@ fn open_in(there: &dyn TerminalAdapter, t: &Traveller, records: &[SuspendRecord]
         on_open(&NewBlock { block_id: id.clone(), tab_id: id.clone() });
         return Ok(id);
     }
-    let launch = launch_env_for(t.row.backend.as_deref(), t.row.config_dir.as_deref());
+    let launch = launch_env_for_session(t.row.backend.as_deref(), t.row.config_dir.as_deref(), Some(&t.session_id));
     let mode = t.row.permission_mode.as_deref().filter(|m| !m.is_empty()).map(|m| format!(" --permission-mode {m}")).unwrap_or_default();
     let name = serde_json::to_string(&t.row.name)?;
     let opened = open_session_on(

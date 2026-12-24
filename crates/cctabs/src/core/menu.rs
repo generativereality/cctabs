@@ -150,6 +150,8 @@ fn read_menu_at(fc: &[char], start: usize, q_len: usize, footers: &[usize], last
 const UNNUMBERED: &[&[(&str, &str)]] = &[
     &[("No,exit", r"No,?exit"), ("Yes,Iaccept", r"Yes,?Iaccept")],
     &[("No,exit", r"No,?exit"), ("Yes,Itrustthisfolder", r"Yes,?Itrustthisfolder")],
+    // The same question asked about a git repository, for one of its worktrees (Claude Code 2.1.358).
+    &[("No,exit", r"No,?exit"), ("Yes,Itrustthisrepository", r"Yes,?Itrustthisrepository")],
     // A conversation opened on another account than it started on (Claude Code 2.1.355), and the question after it.
     &[
         ("ExitClaudeCode", "ExitClaudeCode"),
@@ -332,6 +334,14 @@ Entertoselect·↑/↓tonavigate·Esctocancel
         assert_eq!(m.options[1].text, "Yes,Itrustthisfolder");
         assert_eq!(m.cursor, Some(1));
         assert_eq!(pick_option(&m, "Yes"), Ok(2));
+    }
+
+    #[test]
+    fn reads_the_trust_dialog_of_a_git_repository() {
+        let t = "Trust this repository?\n❯ No, exit\n  Yes, I trust this repository\nEnter to confirm · Esc to cancel";
+        let m = read_menu(t, "Trust this repository").unwrap();
+        assert_eq!(m.options[1].text, "Yes,Itrustthisrepository");
+        assert_eq!(pick_option(&m, "Yes, I trust"), Ok(2));
     }
 
     #[test]

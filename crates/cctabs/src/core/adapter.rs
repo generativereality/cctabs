@@ -155,6 +155,12 @@ pub trait TerminalAdapter: Send + Sync {
         None
     }
 
+    /// Start the tabs the terminal lists but has not started since it was opened, and return their names. With `dry`,
+    /// only name them. `None`: this terminal has no such tabs.
+    fn load_tabs(&self, _dry: bool) -> Option<Result<Vec<String>>> {
+        None
+    }
+
     /// What is in a Claude input box in this block right now, read from the screen (see core/input_draft.rs).
     /// `Unknown` when the backend can't see the screen — an older plugin without the `screen` capability, or a tab
     /// whose frontend never attached — which callers must treat as "no evidence", not as "empty". `None`: not
