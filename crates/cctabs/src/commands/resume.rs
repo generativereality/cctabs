@@ -589,7 +589,7 @@ fn run(ctx: &Ctx) -> anyhow::Result<()> {
             // The older Tabby plugin can't tell a killed tab from a live SSH one, so the user has to.
             if can_be_dead_unseen {
                 log::info(format!(
-                    "Tabby reports no process for it. If the tab is dead, close it (cctabs close {}) and resume again. A tabby-cctabs plugin newer than 0.2.1 lets cctabs do that itself.",
+                    "Tabby reports no process for it. If the tab is dead, close it (cctabs close {}) and resume again. The tabby-cctabs plugin 0.2.2 or later lets cctabs do that itself.",
                     short8(&tab_id)
                 ));
             }

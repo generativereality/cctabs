@@ -74,7 +74,7 @@ cctabs install-tabby-plugin --yes
 ```
 
 What it does, in order:
-1. `npm install --legacy-peer-deps --prefix <tabby-plugins-dir> tabby-cctabs@0.2.1`
+1. `npm install --legacy-peer-deps --prefix <tabby-plugins-dir> tabby-cctabs@0.2.2`
 2. The same controlled restart as `cctabs restart-app`: saves every open session, closes the
    other tabs, quits and reopens Tabby, and restores everything in a new tab — this session
    included. See [restore-and-restart.md](restore-and-restart.md#restarting-tabby-or-the-computer).

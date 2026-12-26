@@ -29,7 +29,7 @@ pub fn tabby_plugins_dir() -> Result<PathBuf> {
 
 /// The Tabby plugin release this CLI installs. Pinned, never the latest: the plugin runs inside Tabby with the
 /// user's full rights, so a new release is taken on deliberately, by changing this line.
-pub const TABBY_PLUGIN: &str = "tabby-cctabs@0.2.1";
+pub const TABBY_PLUGIN: &str = "tabby-cctabs@0.2.2";
 
 /// The by-hand install line for this platform, for when the automated path is unavailable. `--legacy-peer-deps` is
 /// required: the plugin's peer deps (`tabby-core`, `@angular/*`, …) live inside Tabby itself, not on npm.
