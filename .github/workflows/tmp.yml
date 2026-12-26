@@ -1,0 +1,12 @@
+name: tmp mac build on Linux
+on: { push: { branches: [tmp/mac-build-on-linux] } }
+permissions: { contents: read }
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    container: ghcr.io/rust-cross/cargo-zigbuild:latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable --no-self-update; rustup default stable; rustup target add aarch64-apple-darwin; cargo zigbuild -p cctabs --release --target aarch64-apple-darwin
+      - uses: actions/upload-artifact@v4
+        with: { name: cctabs-macos-cross, path: target/aarch64-apple-darwin/release/cctabs, retention-days: 1 }
