@@ -16,7 +16,7 @@ use crate::core::session_dir::session_dir_from_transcript;
 use crate::core::session_lookup::{classify_session_lookup, SessionLookup};
 use crate::core::session_status::{classify_terminal_buffer, parse_permission_mode};
 use crate::core::suspend_ops::suspended_tabs_in;
-use crate::core::tab_gone::{gone_tabs, status_unless_gone};
+use crate::core::tab_gone::gone_tabs;
 use crate::core::tab_session::exact_session_of;
 use crate::core::transcript::{count_sessions_in_dir, locate_transcript_file};
 use crate::types::SessionStatus;
@@ -227,7 +227,7 @@ pub(crate) fn collect_session_rows_with(
         .collect();
     let codex = match_codex_tabs(&codex_tabs, proc_rows.unwrap_or(&[]), codex_sessions);
     let suspended = suspended_tabs_in(adapter, &data, proc_rows);
-    let gone = gone_tabs(adapter, &data, proc_rows).gone;
+    let gone = gone_tabs(adapter, &data, proc_rows);
 
     let mut out: Vec<WorkspaceRow> = Vec::new();
 
@@ -263,9 +263,9 @@ pub(crate) fn collect_session_rows_with(
             let status = if susp.is_some() {
                 SessionStatus::Suspended
             } else if on_screen == SessionStatus::Suspended && proc_rows.is_some() {
-                status_unless_gone(SessionStatus::Terminal, gone.contains(tab_id))
+                gone.status(tab_id, SessionStatus::Terminal)
             } else {
-                status_unless_gone(on_screen, gone.contains(tab_id))
+                gone.status(tab_id, on_screen)
             };
             let permission_mode = match susp {
                 Some(s) => s.record.permission_mode,

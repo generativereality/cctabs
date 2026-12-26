@@ -14,7 +14,7 @@ use crate::core::session::{js_slice, js_trim};
 use crate::core::session_rows::collect_session_rows;
 use crate::core::session_status::{classify_terminal_buffer, parse_permission_mode};
 use crate::core::suspend_ops::suspended_tabs_in;
-use crate::core::tab_gone::{gone_tabs, status_unless_gone};
+use crate::core::tab_gone::gone_tabs;
 use crate::types::SessionStatus;
 
 /// Rows of captured output to read per tab — see session_rows.rs.
@@ -95,7 +95,7 @@ fn run(ctx: &Ctx) -> anyhow::Result<()> {
     let current_ws = adapter.current_workspace_id()?;
     let proc_rows = read_process_table();
     let suspended = suspended_tabs_in(adapter.as_ref(), &data, proc_rows.as_deref());
-    let gone = gone_tabs(adapter.as_ref(), &data, proc_rows.as_deref()).gone;
+    let gone = gone_tabs(adapter.as_ref(), &data, proc_rows.as_deref());
     let codex_tabs: Vec<ProcTab> = data
         .tab_order
         .iter()
@@ -144,9 +144,9 @@ fn run(ctx: &Ctx) -> anyhow::Result<()> {
             let status = if susp.is_some() {
                 SessionStatus::Suspended
             } else if on_screen == SessionStatus::Suspended && proc_rows.is_some() {
-                status_unless_gone(SessionStatus::Terminal, gone.contains(tab_id))
+                gone.status(tab_id, SessionStatus::Terminal)
             } else {
-                status_unless_gone(on_screen, gone.contains(tab_id))
+                gone.status(tab_id, on_screen)
             };
             let permission_mode = match susp {
                 Some(s) => s.record.permission_mode,

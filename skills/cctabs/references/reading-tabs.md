@@ -35,7 +35,7 @@ The statuses mean different things and only two of them say Claude is there:
 | `○ idle` | Claude is there, waiting for input |
 | `terminal` | a shell prompt, no Claude session |
 | `? unreadable` | **no output could be read for this tab** — says nothing about whether a session is running |
-| `✕ gone` | the tab is still open with its last screen, but its program has ended (Tabby). Bring it back with `cctabs resume <name> <dir>` |
+| `✕ gone` | the tab is still open with its last screen, but its program has ended (Tabby, with a `tabby-cctabs` plugin newer than 0.2.1). Bring it back with `cctabs resume <name> <dir>` |
 
 `unreadable` is not "dead". The Tabby plugin captures a tab's output by
 subscribing to it, and a tab it never managed to subscribe to reads empty

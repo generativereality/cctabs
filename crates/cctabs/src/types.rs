@@ -20,6 +20,10 @@ pub struct Block {
     /// The tab's own shell, when the backend advertises `stable-pid`. Lives exactly as long as the tab's shell does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shell_pid: Option<u32>,
+    /// Whether the program in it runs on this computer; `None` when the terminal doesn't say. A Tabby tab connected
+    /// over SSH, telnet or a serial port is `Some(false)`, and never has a pid.
+    #[serde(default)]
+    pub runs_here: Option<bool>,
     /// The tab's header colour. `None` = the backend doesn't report colours; `Some(None)` = no colour set.
     #[serde(default, skip_serializing_if = "Option::is_none", with = "double_option")]
     pub color: Option<Option<String>>,

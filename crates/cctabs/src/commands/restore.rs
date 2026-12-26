@@ -48,7 +48,7 @@ use crate::core::suspend_ops::{
     PLACEHOLDER_WAIT_MS,
 };
 use crate::core::tab_exit::{pid_alive, wait_for_tab_exit};
-use crate::core::tab_gone::{gone_tabs, status_unless_gone, GoneTabs};
+use crate::core::tab_gone::gone_tabs;
 use crate::core::terminal::{detect_terminal, KnownTerminal};
 use crate::core::transcript::{locate_transcript_file, read_last_message_at, LocatedTranscript};
 use crate::log;
@@ -722,8 +722,10 @@ pub fn build_plan_deps<'a>(adapter: &'a dyn TerminalAdapter, opts: PlanDepsOpts<
     };
     let has_rows = opts.proc_rows.is_some();
     // Looked at twice, so one pid a busy computer failed to report can't get a live tab closed.
-    let GoneTabs { gone, unsure } = gone_tabs(adapter, data, opts.proc_rows);
-    let gone_blocks: HashSet<String> = gone.iter().filter_map(|t| term_of(t).map(|b| b.blockid.clone())).collect();
+    let gone = gone_tabs(adapter, data, opts.proc_rows);
+    let unsure = gone.unsure.clone();
+    let tab_of_block: HashMap<String, String> =
+        data.tab_order.iter().filter_map(|t| term_of(t).map(|b| (b.blockid.clone(), t.clone()))).collect();
     let scope = opts.session_scope;
     let by_name = RefCell::new(None);
 
@@ -775,7 +777,7 @@ pub fn build_plan_deps<'a>(adapter: &'a dyn TerminalAdapter, opts: PlanDepsOpts<
             // The on-screen marker alone, contradicted by the process table (no placeholder anywhere for that tab),
             // is a stale screen — let the planner treat the tab as the shell it now is.
             let status = if status == SessionStatus::Suspended && has_rows { SessionStatus::Terminal } else { status };
-            status_unless_gone(status, gone_blocks.contains(block_id))
+            tab_of_block.get(block_id).map(|t| gone.status(t, status)).unwrap_or(status)
         }),
         confirm_empty: Box::new(move |block_id| adapter.confirm_scrollback_empty(block_id, 3, 500)),
         resolve_session: Box::new(move |entry| match resolve_entry_session(entry, &scope, &codex_sessions, &by_name) {

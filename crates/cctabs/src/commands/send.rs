@@ -29,7 +29,7 @@ use crate::core::session::{reset_title_index_cache, resolve_tab_session};
 use crate::core::session_status::{classify_terminal_buffer, prompt_is_ready};
 use crate::core::suspend_ops::{report_wake, revive_dormant, suspended_tabs_in, wake_suspended_tab, WakeTarget};
 use crate::core::tab_agent::{tab_agent, TabAgent};
-use crate::core::tab_gone::gone_tabs;
+use crate::core::tab_gone::tab_is_gone;
 use crate::core::tab_session::{exact_tab_session, live_tab_session, proc_tabs_of};
 use crate::core::tab_target::{resolve_tab_target, TabTargetResult};
 use crate::core::transcript::{locate_transcript_file, read_user_messages};
@@ -305,7 +305,7 @@ fn run(ctx: &Ctx) -> anyhow::Result<()> {
             if !skip_confirm && send_enter && !raw_text.is_empty() {
                 verify = true;
             }
-        } else if gone_tabs(adapter, &data, rows.as_deref()).gone.contains(tid) {
+        } else if tab_is_gone(adapter, &data, rows.as_deref(), tid) {
             let tn = tab_name.clone().unwrap_or_else(|| query.clone());
             close_and_fail(
                 adapter,

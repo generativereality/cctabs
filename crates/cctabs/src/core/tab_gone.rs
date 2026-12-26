@@ -27,13 +27,36 @@ pub struct GoneTabs {
     pub unsure: HashSet<String>,
 }
 
+impl GoneTabs {
+    /// What a tab's screen says, corrected by whether its program has ended. An empty screen stays `unreadable`: that
+    /// is a tab the terminal has not started yet, and it already reads as "no process".
+    pub fn status(&self, tab_id: &str, on_screen: SessionStatus) -> SessionStatus {
+        let says_alive = matches!(on_screen, SessionStatus::Active | SessionStatus::Idle | SessionStatus::Terminal);
+        if says_alive && self.gone.contains(tab_id) {
+            SessionStatus::Gone
+        } else {
+            on_screen
+        }
+    }
+}
+
+/// Whether one tab's program has ended, reading its screen only when its process is missing.
+pub fn tab_is_gone(adapter: &dyn TerminalAdapter, data: &AllData, proc_rows: Option<&[ProcRow]>, tab_id: &str) -> bool {
+    let tabs = gone_tabs(adapter, data, proc_rows);
+    if !tabs.gone.contains(tab_id) {
+        return false;
+    }
+    let Some(b) = data.tabs_by_id.get(tab_id).and_then(|bs| bs.iter().find(|b| b.view == "term")) else { return false };
+    adapter.detect_session_status(&b.blockid).is_ok_and(|s| tabs.status(tab_id, s) == SessionStatus::Gone)
+}
+
 /// Neither pid the terminal reports for this block belongs to a running process.
 fn no_process(b: &Block, alive: &dyn Fn(u32) -> bool) -> bool {
     [b.shell_pid, b.pid].into_iter().flatten().all(|p| p == 0 || !alive(p))
 }
 
 /// The tabs in `data` whose program has ended. Looks twice, and never at a terminal where a missing pid can mean
-/// something else (see [`TerminalAdapter::missing_pid_means_no_process`]) or without a process table to check against.
+/// something else (see [`TerminalAdapter::missing_pid_means_no_process`]), at a tab not known to run here, or without a process table to check against.
 /// Costs nothing extra when every tab has a process.
 pub fn gone_tabs(adapter: &dyn TerminalAdapter, data: &AllData, proc_rows: Option<&[ProcRow]>) -> GoneTabs {
     gone_tabs_with(adapter, data, proc_rows, &pid_alive, SECOND_LOOK_MS)
@@ -51,7 +74,9 @@ fn gone_tabs_with(
     let suspects: Vec<&String> = data
         .tab_order
         .iter()
-        .filter(|t| data.tabs_by_id.get(*t).and_then(|bs| bs.iter().find(|b| b.view == "term")).is_some_and(|b| no_process(b, alive)))
+        .filter(|t| data.tabs_by_id.get(*t).and_then(|bs| bs.iter().find(|b| b.view == "term")).is_some_and(|b| {
+            b.runs_here == Some(true) && no_process(b, alive)
+        }))
         .collect();
     if suspects.is_empty() || !adapter.missing_pid_means_no_process() {
         return out;
@@ -80,16 +105,6 @@ fn gone_tabs_with(
     out
 }
 
-/// What a tab's screen says, corrected by whether its program has ended. An empty screen stays `unreadable`: that is a
-/// tab the terminal has not started yet, and it already reads as "no process".
-pub fn status_unless_gone(on_screen: SessionStatus, gone: bool) -> SessionStatus {
-    match on_screen {
-        SessionStatus::Unreadable | SessionStatus::Suspended => on_screen,
-        _ if gone => SessionStatus::Gone,
-        _ => on_screen,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -97,7 +112,7 @@ mod tests {
     use crate::core::claude_procs::parse_process_table;
 
     fn tab(id: &str, shell_pid: Option<u32>, pid: Option<u32>) -> Block {
-        Block { blockid: id.into(), tabid: id.into(), view: "term".into(), shell_pid, pid, ..Default::default() }
+        Block { blockid: id.into(), tabid: id.into(), view: "term".into(), shell_pid, pid, runs_here: Some(true), ..Default::default() }
     }
 
     struct Fake {
@@ -138,7 +153,7 @@ mod tests {
     #[test]
     fn a_tab_without_a_process_in_both_looks_is_gone() {
         let tabs = [tab("dead", None, None), tab("live", Some(10), None)];
-        assert_eq!(look(&tabs, Some(tabs.to_vec()), "10 1 -zsh", true), GoneTabs { gone: set(&["dead"]), unsure: set(&[]) });
+        assert_eq!(look(&tabs, Some(tabs.to_vec()), "10 1 -zsh", true), GoneTabs { gone: set(&["dead"]), ..Default::default() });
     }
 
     #[test]
@@ -154,7 +169,7 @@ mod tests {
     fn a_pid_that_could_not_be_read_once_is_not_gone() {
         let first = [tab("t", None, None)];
         let r = look(&first, Some(vec![tab("t", Some(10), None)]), "10 1 -zsh", true);
-        assert_eq!(r, GoneTabs { gone: set(&[]), unsure: set(&["t"]) });
+        assert_eq!(r, GoneTabs { unsure: set(&["t"]), ..Default::default() });
         // Neither is a tab whose second look failed, or that has closed since.
         assert_eq!(look(&first, None, "10 1 -zsh", true).gone, set(&[]));
         assert_eq!(look(&first, Some(vec![]), "10 1 -zsh", true).gone, set(&[]));
@@ -182,13 +197,21 @@ mod tests {
     }
 
     #[test]
-    fn only_a_screen_with_something_on_it_reads_as_gone() {
+    fn only_a_tab_known_to_run_here_is_ever_gone() {
         use SessionStatus::*;
+        let judge = |runs_here| {
+            let t = [Block { runs_here, ..tab("t", None, None) }];
+            look(&t, Some(t.to_vec()), "10 1 -zsh", true)
+        };
+        // A live SSH tab has no pid either, and an older plugin doesn't say which one this is.
+        assert_eq!(judge(Some(false)), GoneTabs::default());
+        assert_eq!(judge(None), GoneTabs::default());
+        let here = judge(Some(true));
         for s in [Active, Idle, Terminal] {
-            assert_eq!(status_unless_gone(s, true), Gone);
-            assert_eq!(status_unless_gone(s, false), s);
+            assert_eq!(here.status("t", s), Gone);
+            assert_eq!(here.status("other", s), s);
         }
-        assert_eq!(status_unless_gone(Unreadable, true), Unreadable);
-        assert_eq!(status_unless_gone(Suspended, true), Suspended);
+        // Not started yet, or asleep.
+        assert_eq!([Unreadable, Suspended].map(|s| here.status("t", s)), [Unreadable, Suspended]);
     }
 }

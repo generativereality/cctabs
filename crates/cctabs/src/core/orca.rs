@@ -324,6 +324,7 @@ pub fn blocks_from_terminals(terminals: &[OrcaTerminal], pid_by_pty: &HashMap<St
                 // `stable-pid` semantics.
                 pid,
                 shell_pid: pid,
+                runs_here: None,
                 color: None,
             }
         })

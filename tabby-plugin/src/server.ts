@@ -83,6 +83,11 @@ interface TabInfo {
   /** The PTY's own process — stable for the tab's lifetime. See `stable-pid`. */
   shellPid?: number
   color?: string | null
+  /**
+   * The kind of Tabby profile: `local`, `ssh`, `telnet` or `serial`. Only a local tab has a process here, so only of a
+   * local tab does a missing `shellPid` mean that its program has ended.
+   */
+  profileType?: string
 }
 
 /** Body parser — collects request body up to a small cap. */
@@ -388,6 +393,7 @@ export class CctabsServer {
         cwd: cwd ?? null,
         pid,
         shellPid,
+        profileType: isTerm ? (tab as any).profile?.type : undefined,
         color: tab.color ?? null,
       })
     }

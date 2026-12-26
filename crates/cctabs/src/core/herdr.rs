@@ -586,7 +586,7 @@ impl HerdrAdapter {
                     meta.insert("cmd:cwd".into(), c.into());
                 }
                 let id = block_id_of(&p.terminal_id);
-                Block { blockid: id.clone(), tabid: id, view: "term".into(), meta: Some(meta), pid, shell_pid: pid, color: None }
+                Block { blockid: id.clone(), tabid: id, view: "term".into(), meta: Some(meta), pid, shell_pid: pid, runs_here: None, color: None }
             })
             .collect()
     }

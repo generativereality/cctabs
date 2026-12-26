@@ -28,7 +28,7 @@ use crate::core::session_rows::{collect_session_rows, SessionRow};
 use crate::core::orca_accounts::launch_env_for_session;
 use crate::core::shell::{posix_env_prefix, resolve_tab_shell, shell_quote_arg};
 use crate::core::suspend_ops::{suspended_tabs_in, WakeTarget};
-use crate::core::tab_gone::gone_tabs;
+use crate::core::tab_gone::tab_is_gone;
 use crate::log;
 use crate::types::SessionStatus;
 
@@ -566,7 +566,7 @@ fn run(ctx: &Ctx) -> anyhow::Result<()> {
         // The screen still shows Claude, but its program has ended. Asked again here, right before the tab is closed.
         if target_gone && !is_current_tab {
             let rows = read_process_table();
-            if gone_tabs(adapter.as_ref(), &data, rows.as_deref()).gone.contains(&tab_id) {
+            if tab_is_gone(adapter.as_ref(), &data, rows.as_deref(), &tab_id) {
                 if let Some(pid) = rows.as_deref().and_then(|r| running_on(r, &session_id, |p| registered_session_of(p, None))) {
                     adapter.close_socket();
                     log::fail(format!(
@@ -580,9 +580,19 @@ fn run(ctx: &Ctx) -> anyhow::Result<()> {
         }
 
         let status = adapter.detect_session_status(&term_block.blockid)?;
+        let can_be_dead_unseen = adapter.missing_pid_means_no_process()
+            && term_block.runs_here.is_none()
+            && term_block.shell_pid.is_none_or(|p| p == 0);
         if matches!(status, SessionStatus::Active | SessionStatus::Idle) && !(is_current_tab && !inside_claude) {
             adapter.close_socket();
             log::warn(format!("Claude is already running in tab \"{display_name}\" ({}) — skipping resume", status.as_str()));
+            // The older Tabby plugin can't tell a killed tab from a live SSH one, so the user has to.
+            if can_be_dead_unseen {
+                log::info(format!(
+                    "Tabby reports no process for it. If the tab is dead, close it (cctabs close {}) and resume again. A tabby-cctabs plugin newer than 0.2.1 lets cctabs do that itself.",
+                    short8(&tab_id)
+                ));
+            }
             std::process::exit(0);
         }
 
