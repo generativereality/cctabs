@@ -634,7 +634,7 @@ impl HerdrAppAdapter {
                 if !t.cwd.is_empty() {
                     meta.insert("cmd:cwd".into(), t.cwd.clone());
                 }
-                Block { blockid: t.id.clone(), tabid: t.id.clone(), view: "term".into(), meta: Some(meta), pid: t.pid, shell_pid: t.pid, color: None }
+                Block { blockid: t.id.clone(), tabid: t.id.clone(), view: "term".into(), meta: Some(meta), pid: t.pid, shell_pid: t.pid, runs_here: None, color: None }
             })
             .collect()
     }

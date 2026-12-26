@@ -15,7 +15,7 @@ use crate::core::harness_transcript::{harness_in_shell, read_harness_transcript,
 use crate::core::session::{js_slice, resolve_tab_session};
 use crate::core::session_lookup::{classify_session_lookup, explain_session_lookup};
 use crate::core::tab_agent::tab_agent_with;
-use crate::core::tab_session::{live_tab_session, proc_tabs_of};
+use crate::core::tab_session::{exact_tab_session, live_tab_session, proc_tabs_of};
 use crate::core::tab_target::{resolve_tab_target, TabTargetResult};
 use crate::core::transcript::{count_sessions_in_dir, locate_transcript_file, read_assistant_turns, truncate_turn, AssistantTurn};
 use crate::log;
@@ -244,6 +244,12 @@ fn run(ctx: &Ctx) -> anyhow::Result<()> {
         Ok(s) => session_id = s.map(|s| s.id),
         Err(e) => lookup_error = Some(e.to_string()),
     }
+    // The running Claude's own record wins over a title: two tabs of one name in one folder share the title.
+    let exact = tab_id.as_deref().and_then(|t| exact_tab_session(t, &proc_tabs_of(&data), rows.as_deref()));
+    let just_started = exact.is_some() && exact != session_id;
+    if exact.is_some() {
+        session_id = exact;
+    }
     // Nothing on disk is titled after the tab — it was renamed after Claude started, or its worktree was. The Claude
     // running in it still knows which session it is on; `sessions` asks it the same way.
     if session_id.is_none() {
@@ -267,10 +273,14 @@ fn run(ctx: &Ctx) -> anyhow::Result<()> {
             as_json,
             &block_id,
             "no-transcript",
-            &format!(
-                "Session {} resolved but its transcript is not on disk under any Claude config dir. This is a broken state, not an idle tab.",
-                js_slice(&session_id, 8)
-            ),
+            &if just_started {
+                format!("The Claude in this tab is on session {}, which has nothing in it yet.", js_slice(&session_id, 8))
+            } else {
+                format!(
+                    "Session {} resolved but its transcript is not on disk under any Claude config dir. This is a broken state, not an idle tab.",
+                    js_slice(&session_id, 8)
+                )
+            },
         );
     };
 

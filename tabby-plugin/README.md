@@ -32,7 +32,7 @@ All endpoints bind to `127.0.0.1:3300` by default. Override host/port in Tabby's
 | Method | Path | Purpose |
 |---|---|---|
 | `GET`  | `/api/health` | `{ ok: true, version, capabilities: string[] }` |
-| `GET`  | `/api/tabs` | `{ tabs: [{ uuid, title, customTitle, hasFocus, type, cwd, pid, color }] }` |
+| `GET`  | `/api/tabs` | `{ tabs: [{ uuid, title, customTitle, hasFocus, type, cwd, pid, shellPid, profileType, color }] }` |
 | `POST` | `/api/tabs/identify` | body `{ pids: number[] }` → `{ uuid }` (404 if none match) |
 | `POST` | `/api/tabs/new` | body `{ cwd?, command?, args?, title?, afterActive?, color? }` → `{ uuid }` |
 | `POST` | `/api/tabs/:uuid/send` | body `{ data }` → `{}` |

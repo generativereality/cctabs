@@ -464,6 +464,10 @@ impl TerminalAdapter for TabbyAdapter {
         Some(caps)
     }
 
+    fn missing_pid_means_no_process(&self) -> bool {
+        self.has_cap("stable-pid")
+    }
+
     fn screen_text(&self, block_id: &str) -> Option<Option<String>> {
         if !self.has_cap("screen") {
             return Some(None);
@@ -599,6 +603,9 @@ fn block_from_tab(t: &Value) -> Block {
         pid: pid_of("pid"),
         // Only plugins advertising `stable-pid` report this — see Block.shell_pid.
         shell_pid: pid_of("shellPid"),
+        // Plugins after 0.2.1 report the kind of Tabby profile: `local`, `ssh`, `telnet`, `serial`.
+        // The older ones say nothing that tells a killed local tab from a live SSH one.
+        runs_here: t.get("profileType").and_then(|p| p.as_str()).map(|p| p == "local"),
         // Only plugins advertising `tab-color` report this. Left `None` otherwise, which reads as "unknown" rather
         // than "no colour set".
         color: t.get("color").map(|c| c.as_str().map(String::from)),

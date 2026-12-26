@@ -29,7 +29,8 @@ use crate::core::session::{reset_title_index_cache, resolve_tab_session};
 use crate::core::session_status::{classify_terminal_buffer, prompt_is_ready};
 use crate::core::suspend_ops::{report_wake, revive_dormant, suspended_tabs_in, wake_suspended_tab, WakeTarget};
 use crate::core::tab_agent::{tab_agent, TabAgent};
-use crate::core::tab_session::{live_tab_session, proc_tabs_of};
+use crate::core::tab_gone::tab_is_gone;
+use crate::core::tab_session::{exact_tab_session, live_tab_session, proc_tabs_of};
 use crate::core::tab_target::{resolve_tab_target, TabTargetResult};
 use crate::core::transcript::{locate_transcript_file, read_user_messages};
 use crate::log;
@@ -304,6 +305,12 @@ fn run(ctx: &Ctx) -> anyhow::Result<()> {
             if !skip_confirm && send_enter && !raw_text.is_empty() {
                 verify = true;
             }
+        } else if tab_is_gone(adapter, &data, rows.as_deref(), tid) {
+            let tn = tab_name.clone().unwrap_or_else(|| query.clone());
+            close_and_fail(
+                adapter,
+                format!("NOT SENT to \"{tn}\": its program has ended, and the tab only shows its last screen. Bring it back with `cctabs resume {tn} <dir>`, then send again."),
+            );
         }
     }
 
@@ -527,12 +534,19 @@ fn run(ctx: &Ctx) -> anyhow::Result<()> {
             }
             _ => None,
         };
+        // The running Claude's own record, over a title that another tab of the same name may share.
+        let exact_id = match (&woken_session_id, &target_tab_id) {
+            (None, Some(tid)) if codex_session_id.is_none() => {
+                exact_tab_session(tid, &proc_tabs_of(&data), read_process_table().as_deref())
+            }
+            _ => None,
+        };
         let outcome = verify_delivered(
             tab_name.as_deref().unwrap_or(&query),
             tab_cwd.as_deref().unwrap_or(""),
             &raw_text,
             verify_timeout_sec,
-            woken_session_id.as_deref(),
+            woken_session_id.as_deref().or(exact_id.as_deref()),
             codex_session_id.as_deref(),
             codex_baseline,
             live_id.as_deref(),
@@ -610,7 +624,7 @@ fn verify_delivered(
     tab_cwd: &str,
     payload: &str,
     timeout_sec: f64,
-    // Known session id (a woken suspended tab) — skips the by-title lookup.
+    // Known session id (a woken suspended tab, or the running Claude's own record) — skips the by-title lookup.
     known_session_id: Option<&str>,
     codex_session_id: Option<&str>,
     codex_baseline: usize,

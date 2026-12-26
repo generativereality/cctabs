@@ -26,6 +26,7 @@ use crate::core::fleet_manifest::{without_invalid, ManifestResult, Severity};
 use crate::core::manifest::parse_manifest;
 use crate::core::restart_plan::{audit_restart, entries_to_restore, plan_restart, RestartInputs};
 use crate::core::restore_plan::{RestoreAction, RestoreEntry};
+use crate::core::session_rows::SessionSource;
 use crate::core::tab_exit::pid_alive;
 use crate::log;
 
@@ -347,9 +348,19 @@ fn run(ctx: &Ctx) -> anyhow::Result<()> {
                 .filter_map(|(_, _, id)| id.filter(|s| !s.is_empty()).map(str::to_string))
                 .collect(),
             self_pids: self_pids.clone(),
-            launched_session: Some(
-                claude_procs_of(&proc_rows).iter().filter_map(|p| launched_session_of(p).map(|id| (p.pid, id))).collect(),
-            ),
+            launched_session: Some({
+                let mut m: HashMap<u32, String> =
+                    claude_procs_of(&proc_rows).iter().filter_map(|p| launched_session_of(p).map(|id| (p.pid, id))).collect();
+                // Where Claude's registry names the session it is on now, that is the answer, not its argv.
+                m.extend(
+                    gathered
+                        .rows
+                        .iter()
+                        .filter(|r| r.session_source == Some(SessionSource::Registry))
+                        .filter_map(|r| Some((r.claude_pid?, r.session_id.clone()?))),
+                );
+                m
+            }),
         },
     );
 

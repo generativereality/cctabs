@@ -2,7 +2,7 @@
 //!
 //! The `registeredSessionOf` cases of `tab-session.test.ts` are tested with `claude_procs`, which owns it.
 
-use crate::core::claude_procs::{live_session_of, match_tabs_to_claude, registered_session_of, LiveVia, ProcRow, ProcTab};
+use crate::core::claude_procs::{live_session_of, match_tabs_to_claude, registered_session_of, LiveVia, ProcMatchVia, ProcRow, ProcTab, TabProc};
 use crate::core::session::js_slice;
 use crate::types::AllData;
 
@@ -54,6 +54,24 @@ pub fn live_tab_session_with(
     Some(LiveTabSession { id: live.id, via: live.via, pid: proc.pid })
 }
 
+/// The session a tab is on when there is nothing to guess: the Claude under the tab's own shell, by its entry in Claude
+/// Code's registry. This one wins over a transcript that merely carries the tab's title: two tabs with one name in one
+/// folder have two conversations, and the title finds the newest of them for both (26 Dec 2026).
+///
+/// Argv is not enough for that. It names the session Claude was started on, and `/clear` or `/resume` moves on from it.
+pub fn exact_session_of(tp: &TabProc, registered: impl Fn(u32) -> Option<String>) -> Option<String> {
+    if tp.via != ProcMatchVia::ShellPid {
+        return None;
+    }
+    registered(tp.proc.pid).filter(|s| !s.is_empty())
+}
+
+/// [`exact_session_of`] the Claude running in `tab_id`.
+pub fn exact_tab_session(tab_id: &str, tabs: &[ProcTab], rows: Option<&[ProcRow]>) -> Option<String> {
+    let tp = match_tabs_to_claude(tabs, rows?).remove(tab_id)?;
+    exact_session_of(&tp, |pid| registered_session_of(pid, None))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -99,6 +117,18 @@ mod tests {
             Some(LiveTabSession { id: C.into(), via: LiveVia::Registry, pid: 301 })
         );
         assert_eq!(live_tab_session_with("fresh", &tabs(), Some(&rows()), |_| None), None);
+    }
+
+    #[test]
+    fn is_exact_only_from_the_registry_and_under_the_tabs_own_shell() {
+        let two = tabs();
+        let mut by_tab = match_tabs_to_claude(&two, &rows());
+        let clerk = by_tab.remove("clerk").unwrap();
+        assert_eq!(exact_session_of(&clerk, |pid| (pid == 201).then(|| C.to_string())), Some(C.into()));
+        // Its argv names A, which `/clear` may have left behind.
+        assert_eq!(exact_session_of(&clerk, |_| None), None);
+        let by_name = TabProc { via: ProcMatchVia::ArgvName, ..clerk };
+        assert_eq!(exact_session_of(&by_name, |_| Some(C.into())), None);
     }
 
     #[test]

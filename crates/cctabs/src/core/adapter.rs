@@ -155,6 +155,12 @@ pub trait TerminalAdapter: Send + Sync {
         None
     }
 
+    /// Whether a tab this terminal reports without any pid has no process. True for Tabby with `stable-pid`, which asks
+    /// each tab's own pty; elsewhere a missing pid can just mean the terminal didn't say.
+    fn missing_pid_means_no_process(&self) -> bool {
+        false
+    }
+
     /// Start the tabs the terminal lists but has not started since it was opened, and return their names. With `dry`,
     /// only name them. `None`: this terminal has no such tabs.
     fn load_tabs(&self, _dry: bool) -> Option<Result<Vec<String>>> {

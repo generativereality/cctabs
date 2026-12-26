@@ -10,17 +10,19 @@ use crate::commands::backends::pad_end;
 use crate::core::account_question::AccountAnswer;
 use crate::core::adapter::require_adapter;
 use crate::core::backends::{launch_env_for, list_backends, resolve_backend};
+use crate::core::claude_procs::read_process_table;
 use crate::core::codex::Engine;
 use crate::core::codex_sessions::read_codex_sessions;
 use crate::core::config::{apply_prefix, home_dir, load_config};
 use crate::core::config_dirs::{default_config_root, list_claude_config_dirs, resolve_path, ClaudeConfigDir, ConfigDirScope};
 use crate::core::open_session::{open_session_reporting, OpenSessionOptions};
-use crate::core::session::{find_session_file_by_id, js_slice, locate_session_by_id, persist_session_title, pjoin, resolve_tab_session};
+use crate::core::session::{find_session_file_by_id, js_slice, locate_session_by_id, persist_session_title, pjoin, resolve_tab_session, TabSession};
 use crate::core::session_copy::{
     archive_project_dir, execute_session_copy, plan_session_copy, project_dir_has_transcripts, remove_source_session, CopyReason,
 };
 use crate::core::tab_agent::tab_agent;
 use crate::core::tab_exit::wait_for_tab_exit;
+use crate::core::tab_session::{exact_tab_session, proc_tabs_of};
 use crate::core::worktree::repo_root_of;
 use crate::log;
 use crate::types::SessionStatus;
@@ -182,7 +184,20 @@ fn run(ctx: &Ctx) -> anyhow::Result<()> {
         if cwd.is_empty() {
             log::fail(format!("Tab \"{name}\" has no recorded cwd, so its session can't be located."));
         }
-        let Some(resolved) = resolve_tab_session(&cwd, &name, &ConfigDirScope::All)? else {
+        let by_title = resolve_tab_session(&cwd, &name, &ConfigDirScope::All)?;
+        // The running Claude's own record wins over a title: another tab of this name may share it.
+        let exact = exact_tab_session(&tid, &proc_tabs_of(&data), read_process_table().as_deref());
+        let resolved = match exact.filter(|id| by_title.as_ref().is_none_or(|r| &r.id != id)) {
+            Some(id) => match locate_session_by_id(&id, None, &ConfigDirScope::All)? {
+                Some(l) => Some(TabSession { id: l.id, dir: cwd.clone(), origin: l.origin }),
+                None => log::fail(format!(
+                    "The Claude in \"{name}\" is on session {}…, which has nothing in it yet, so there is nothing to copy.",
+                    js_slice(&id, 8)
+                )),
+            },
+            None => by_title,
+        };
+        let Some(resolved) = resolved else {
             log::fail(format!("No Claude session named \"{name}\" found for {cwd} in any config dir."));
         };
         session_id = resolved.id;

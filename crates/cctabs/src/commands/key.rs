@@ -16,8 +16,10 @@ use std::time::Duration;
 
 use crate::cli::{Arg, Command, Ctx};
 use crate::core::adapter::require_adapter;
+use crate::core::claude_procs::read_process_table;
 use crate::core::menu::{pick_option, read_menu, Menu};
 use crate::core::open_session::read_tab;
+use crate::core::tab_gone::tab_is_gone;
 use crate::core::tab_target::{resolve_tab_target, TabTargetResult};
 use crate::log;
 
@@ -66,6 +68,12 @@ fn run(ctx: &Ctx) -> anyhow::Result<()> {
     let block_id = target.block_id.clone();
     let tab = target.name.clone().unwrap_or_else(|| take(&block_id, 8));
     let read = || -> Option<Menu> { read_menu(&read_tab(adapter.as_ref(), &block_id, 80), question) };
+
+    if let Some(tid) = target.tab_id.as_deref() {
+        if tab_is_gone(adapter.as_ref(), &data, read_process_table().as_deref(), tid) {
+            log::fail(format!("\"{tab}\" only shows its last screen: its program has ended. Nothing pressed. Bring it back with `cctabs resume {tab} <dir>`."));
+        }
+    }
 
     let Some(menu) = read() else {
         log::error(format!("\"{tab}\" shows no menu asking \"{question}\". Nothing pressed. Check with: cctabs scrollback {tab}"));
