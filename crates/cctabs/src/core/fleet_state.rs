@@ -24,6 +24,7 @@ use serde_json::Value;
 
 use crate::core::claude_procs::ProcRow;
 use crate::core::config::home_dir;
+use crate::core::loop_timers::WaitingLoop;
 use crate::core::session::pjoin;
 
 /// Where saved fleets live: `CCTABS_FLEET_DIR`, default `~/.config/cctabs/fleet`.
@@ -71,6 +72,9 @@ pub struct PendingRestore {
     /// Tabs that had no Claude session, so cannot come back. Named for the report.
     #[serde(default)]
     pub no_session: Vec<String>,
+    /// `/loop` timers the sessions were waiting on, to be set again once they are back.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub loops: Vec<WaitingLoop>,
 }
 
 fn dir_or_default(dir: Option<&str>) -> String {
@@ -440,6 +444,7 @@ mod tests {
             sessions: 96,
             suspend_older_than: Some("3d".into()),
             no_session: vec!["OS default".into()],
+            loops: vec![WaitingLoop { name: "watcher".into(), session_id: "s1".into(), due_at: 2, set_at: 1, prompt: "/loop /watch".into() }],
         };
         assert_eq!(read_pending(Some(&dir)), None);
         write_pending(&p, Some(&dir)).unwrap();

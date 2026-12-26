@@ -3,6 +3,11 @@
 All notable changes to **cctabs** are listed here. The user-facing version of this
 page lives at [cctabs.com/changelog](https://cctabs.com/changelog).
 
+## Unreleased
+
+- **`restart-app` and `prepare-reboot` no longer stop on a dead tab.** One tab whose program had ended was enough to refuse the whole restart. Such a tab is now saved with the newest conversation of its name and comes back with the others. If that conversation is open in another tab, or no conversation has the name, the tab is left out and named. This needs the `tabby-cctabs` plugin 0.2.2; with an older one the restart still stops, and says which tab it is about and what to do.
+- **A restart no longer ends your loops without a word.** A `/loop` that sets its own pace waits on a timer that `claude --resume` does not bring back. `restart-app`, `prepare-reboot`, `install-tabby-plugin` and `restart` now name every tab with such a timer before anything is closed. When the tabs are back, cctabs asks each one to set the same timer again and reports the new time, or that the loop has stopped. It takes one short turn per tab. A tab waiting on a timer is never brought back suspended because of its age.
+
 ## 0.11.2 — 2026-12-26
 
 - **Tabby: a tab whose program was killed no longer reads as `idle` or `active`, and `resume` brings it back.** Tabby keeps such a tab with its last screen, and cctabs read the state from that screen. `sessions` now lists it as `gone` (`"status": "gone"` in `--json`), and `resume` and `restore` close it and open the conversation in a new tab. cctabs looks twice before it calls a tab gone, because a busy computer can fail to report a running tab's process. `resume` opens nothing if the conversation is still running somewhere else. `send`, `suspend` and `key` say that the program has ended instead of typing into the dead tab. This needs the `tabby-cctabs` plugin 0.2.2, which reports whether a tab runs on this computer: a live SSH tab has no process here either, and must never be taken for a dead one. With an older plugin nothing is called gone, and `resume` says how to bring the tab back by hand.

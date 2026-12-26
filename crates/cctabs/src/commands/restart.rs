@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Map, Value};
 
 use crate::cli::{Arg, Command, Ctx};
+use crate::commands::loops::{loops_of, set_loops_again, warn_of_loops};
 use crate::commands::manifest::{gather_manifest, iso_now, manifest_json, report_manifest, GatherOpts};
 use crate::commands::restore::{run_restore, short_id, RestoreRequest};
 use crate::core::adapter::require_adapter;
@@ -23,6 +24,7 @@ use crate::core::codex_sessions::codex_live_session_pids;
 use crate::core::config::home_dir;
 use crate::core::engine::caller_engine;
 use crate::core::fleet_manifest::{without_invalid, ManifestResult, Severity};
+use crate::core::loop_timers::labels;
 use crate::core::manifest::parse_manifest;
 use crate::core::restart_plan::{audit_restart, entries_to_restore, plan_restart, RestartInputs};
 use crate::core::restore_plan::{RestoreAction, RestoreEntry};
@@ -264,7 +266,7 @@ fn run(ctx: &Ctx) -> anyhow::Result<()> {
         Some(rest) => format!("{}{rest}", home_dir().to_string_lossy()),
         None => raw.to_string(),
     });
-    let gathered = gather_manifest(adapter.as_ref(), &GatherOpts { include_self: false, repoint_missing_dirs: repoint });
+    let gathered = gather_manifest(adapter.as_ref(), &GatherOpts { include_self: false, repoint_missing_dirs: repoint, adopt_dead: false });
     adapter.close_socket();
     let gathered = gathered?;
 
@@ -391,6 +393,15 @@ fn run(ctx: &Ctx) -> anyhow::Result<()> {
         log::warn(format!("  {}: would mean stopping this session's own process tree — left alone", e.name));
     }
 
+    // Only a Claude that is stopped loses its timer.
+    let loops = loops_of(
+        plan.targets
+            .iter()
+            .filter(|t| t.entry.engine != Some(Engine::Codex))
+            .filter_map(|t| Some((t.entry.name.as_str(), t.entry.session_id.as_deref()?))),
+    );
+    warn_of_loops(&loops);
+
     if dry {
         if !all && only.is_empty() && !ctx.flag("dry") {
             log::info("Plan only. Pass --all to restart all of the above, or --only a,b to pick tabs.");
@@ -500,6 +511,12 @@ fn run(ctx: &Ctx) -> anyhow::Result<()> {
         ));
         failed = true;
     }
+    let ok: HashSet<&str> = audit.ok.iter().filter_map(|e| e.session_id.as_deref()).collect();
+    let (back, lost): (Vec<_>, Vec<_>) = loops.into_iter().partition(|l| ok.contains(l.session_id.as_str()));
+    if !lost.is_empty() {
+        log::warn(format!("Not running, so their /loop has STOPPED: {}", labels(&lost)));
+    }
+    failed |= !set_loops_again(&back).is_empty();
     if failed {
         std::process::exit(1);
     }

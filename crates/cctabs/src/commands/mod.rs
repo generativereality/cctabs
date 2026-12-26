@@ -13,6 +13,7 @@ pub mod import_cmd;
 pub mod install_tabby_plugin;
 pub mod key;
 pub mod list;
+pub mod loops;
 pub mod manifest;
 pub mod move_cmd;
 pub mod new;

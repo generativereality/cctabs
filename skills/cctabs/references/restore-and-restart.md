@@ -22,12 +22,22 @@ Both start the same way, and stop before closing anything if a step doesn't chec
    with Tabby. The save is checked against the terminal's own tab list *after* capture: a
    different set of tabs (one opened or closed meanwhile, or a read that came back short) means
    nothing gets closed. So does a fleet that wouldn't restore cleanly, e.g. two tabs with one name.
+   A **dead tab** (its program has ended, `gone` in `cctabs sessions`) doesn't stop it: it is saved
+   with the newest conversation of its name and comes back with the rest. If that conversation is
+   already open in another tab, or none has its name, the tab is left out, and it says so. This
+   needs Tabby plugin 0.2.2; with an older one a dead tab still stops the save, which names it.
+   A **`/loop` that waits on its own timer** (ScheduleWakeup) is saved with the time it is due.
 2. **Confirm.** It prints what it saved, which tabs have no session (and so won't come back), and
-   what comes next. Without a terminal to ask in (an agent), it stops here: confirm with the user,
+   what comes next, and which tabs have a `/loop` timer that the restart clears. Without a terminal to ask in (an agent), it stops here: confirm with the user,
    then re-run with `--yes`.
 3. **Mark the save pending** (`pending-restore.json`). `cctabs doctor` reports it, and
    `cctabs restore --pending` restores it and clears it, once nothing failed.
 4. **Close every other tab by id**, and check the terminal's tab list until they're gone.
+
+After the restore, each tab that had a `/loop` timer gets a message asking it to set the same timer
+again, and the restore reports the new time it found in that tab's transcript. `claude --resume`
+doesn't bring these timers back; it does bring back jobs made with CronCreate, so those are left
+alone. `cctabs restart` does the same for the tabs it restarts.
 
 Then `prepare-reboot` stops: reboot, open Tabby, run `cctabs restore --pending`.
 

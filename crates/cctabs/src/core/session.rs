@@ -511,7 +511,7 @@ const TAIL_READ_MAX_BYTES: usize = 8 * 1024 * 1024;
 
 /// The last line of `file` that contains `needle` and that `accept` takes, reading backwards from the end and no
 /// further than needed. `accept` sees the lines newest first.
-fn rfind_line<T>(file: &mut fs::File, needle: &[u8], mut accept: impl FnMut(&str) -> Option<T>) -> std::io::Result<Option<T>> {
+pub(crate) fn rfind_line<T>(file: &mut fs::File, needle: &[u8], mut accept: impl FnMut(&str) -> Option<T>) -> std::io::Result<Option<T>> {
     use memchr::{memchr, memmem, memrchr};
     let finder = memmem::FinderRev::new(needle);
     let mut start = file.seek(SeekFrom::End(0))?;
