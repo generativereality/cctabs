@@ -16,6 +16,8 @@ use crate::core::session_dir::session_dir_from_transcript;
 use crate::core::session_lookup::{classify_session_lookup, SessionLookup};
 use crate::core::session_status::{classify_terminal_buffer, parse_permission_mode};
 use crate::core::suspend_ops::suspended_tabs_in;
+use crate::core::tab_gone::{gone_tabs, status_unless_gone};
+use crate::core::tab_session::exact_session_of;
 use crate::core::transcript::{count_sessions_in_dir, locate_transcript_file};
 use crate::types::SessionStatus;
 
@@ -64,9 +66,9 @@ pub struct SessionRow {
     /// Whether `session_id` is absent because we looked and found nothing, or because we couldn't look — see
     /// [`SessionLookup`]. Always present, so a caller never has to infer it from a bare null.
     pub session_lookup: SessionLookup,
-    /// Where `session_id` came from: the by-title transcript search, or — only when that found nothing — the Claude
-    /// running in this tab: Claude Code's own registry of live processes (`registry`), else its `--resume` argv
-    /// (`argv`). Absent when there is no id.
+    /// Where `session_id` came from: the by-title transcript search, or the Claude running in this tab: Claude Code's
+    /// own registry of live processes (`registry`), which wins when the two disagree, else its `--resume` argv
+    /// (`argv`), only when the search found nothing. Absent when there is no id.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub session_source: Option<SessionSource>,
     /// For `session_lookup: "not-found"`: how many transcripts exist for this tab's directory under any title. `> 0`
@@ -166,18 +168,24 @@ fn head(s: &str, n: usize) -> String {
     s.chars().take(n).collect()
 }
 
+/// Whether the session found by the tab's title gives way to the one the tab's own Claude says it is on.
+fn title_overruled(by_title: Option<&str>, exact: Option<&str>) -> bool {
+    matches!((by_title, exact), (Some(t), Some(e)) if t != e)
+}
+
 /// Build the `sessions --json` view of every terminal tab.
 ///
 /// `proc_rows` is the process table, or `None` when there is none to read (then no argv fallback happens and no pids
 /// are reported — the transcript answers alone, exactly as before).
 pub fn collect_session_rows(adapter: &dyn TerminalAdapter, proc_rows: Option<&[ProcRow]>) -> anyhow::Result<Vec<WorkspaceRow>> {
-    collect_session_rows_with(adapter, proc_rows, &read_codex_sessions(None))
+    collect_session_rows_with(adapter, proc_rows, &read_codex_sessions(None), &|pid| registered_session_of(pid, None))
 }
 
 pub(crate) fn collect_session_rows_with(
     adapter: &dyn TerminalAdapter,
     proc_rows: Option<&[ProcRow]>,
     codex_sessions: &[CodexSession],
+    registered: &dyn Fn(u32) -> Option<String>,
 ) -> anyhow::Result<Vec<WorkspaceRow>> {
     let data = adapter.get_all_data()?;
     let (tabs_by_id, tab_names) = (&data.tabs_by_id, &data.tab_names);
@@ -219,6 +227,7 @@ pub(crate) fn collect_session_rows_with(
         .collect();
     let codex = match_codex_tabs(&codex_tabs, proc_rows.unwrap_or(&[]), codex_sessions);
     let suspended = suspended_tabs_in(adapter, &data, proc_rows);
+    let gone = gone_tabs(adapter, &data, proc_rows).gone;
 
     let mut out: Vec<WorkspaceRow> = Vec::new();
 
@@ -254,9 +263,9 @@ pub(crate) fn collect_session_rows_with(
             let status = if susp.is_some() {
                 SessionStatus::Suspended
             } else if on_screen == SessionStatus::Suspended && proc_rows.is_some() {
-                SessionStatus::Terminal
+                status_unless_gone(SessionStatus::Terminal, gone.contains(tab_id))
             } else {
-                on_screen
+                status_unless_gone(on_screen, gone.contains(tab_id))
             };
             let permission_mode = match susp {
                 Some(s) => s.record.permission_mode,
@@ -315,13 +324,19 @@ pub(crate) fn collect_session_rows_with(
                 }
             }
 
-            // Before reporting "no session": ask the process. A live Claude names its session exactly — in Claude
-            // Code's registry, or in its `--resume` — and the title search has two measured blind spots: a renamed
-            // worktree (the transcript sits under the old slug) and an on-disk title that no longer matches the tab.
-            // Only the id is taken; the name stays the tab's.
+            // Ask the process too. A live Claude names its session exactly — in Claude Code's registry, or in its
+            // `--resume` — and the title search has three measured blind spots: a renamed worktree (the transcript
+            // sits under the old slug), an on-disk title that no longer matches the tab, and two tabs of one name in
+            // one folder, which it gives the same session. The registry therefore overrules the title; argv, which
+            // `/clear` makes stale, only fills in. Only the id is taken; the name stays the tab's.
             let tab_proc = procs_by_tab.get(tab_id);
+            let exact = tab_proc.filter(|_| susp.is_none() && engine == Engine::Claude).and_then(|tp| exact_session_of(tp, registered));
+            if title_overruled(session_id.as_deref(), exact.as_deref()) {
+                session_id = None;
+                session_dir = cwd.clone();
+            }
             if let (None, Some(tp)) = (&session_id, tab_proc) {
-                if let Some(live) = live_session_of(&tp.proc, |pid| registered_session_of(pid, None)) {
+                if let Some(live) = live_session_of(&tp.proc, registered) {
                     session_id = Some(live.id.clone());
                     source = Some(match live.via {
                         crate::core::claude_procs::LiveVia::Registry => SessionSource::Registry,
@@ -441,9 +456,53 @@ mod tests {
             ..ScreenAdapter::scrollback(">_ OpenAI Codex\n• Working (1s • esc to interrupt)")
         };
         let rows = [ProcRow { pid: 10, ppid: 1, command: format!("codex resume {A}"), ..Default::default() }];
-        let ws = collect_session_rows_with(&adapter, Some(&rows), &[]).unwrap();
+        let ws = collect_session_rows_with(&adapter, Some(&rows), &[], &|_| None).unwrap();
         assert_eq!(ws[0].sessions[0].engine, Some(Engine::Codex));
         assert_eq!(ws[0].sessions[0].status, "idle");
+    }
+
+    /// Two tabs named `three` in one folder, each running its own Claude (pids 11 and 21).
+    fn same_name_fleet() -> AllData {
+        let tab = |id: &str, shell: Option<u32>| Block {
+            tabid: id.into(),
+            blockid: format!("b-{id}"),
+            view: "term".into(),
+            shell_pid: shell,
+            ..Default::default()
+        };
+        let blocks = vec![tab("one", Some(10)), tab("two", Some(20))];
+        AllData {
+            tabs_by_id: blocks.iter().map(|b| (b.tabid.clone(), vec![b.clone()])).collect(),
+            tab_order: blocks.iter().map(|b| b.tabid.clone()).collect(),
+            tab_names: blocks.iter().map(|b| (b.tabid.clone(), "three".to_string())).collect(),
+            workspaces: vec![Workspace {
+                workspacedata: WorkspaceData { oid: "w".into(), name: "w".into(), tabids: blocks.iter().map(|b| b.tabid.clone()).collect() },
+                windowid: String::new(),
+            }],
+            blocks,
+        }
+    }
+
+    #[test]
+    fn two_tabs_of_one_name_in_one_folder_each_get_their_own_session() {
+        const B: &str = "22222222-2222-2222-2222-222222222222";
+        isolate_state();
+        let adapter = ScreenAdapter { data: Some(same_name_fleet()), ..ScreenAdapter::scrollback("") };
+        let row = |pid, ppid, command: &str| ProcRow { pid, ppid, command: command.into(), ..Default::default() };
+        let rows = [row(10, 1, "-zsh"), row(11, 10, "claude --name three"), row(20, 1, "-zsh"), row(21, 20, "claude --name three")];
+        let reg = |pid: u32| match pid {
+            11 => Some(A.to_string()),
+            21 => Some(B.to_string()),
+            _ => None,
+        };
+        let ws = collect_session_rows_with(&adapter, Some(&rows), &[], &reg).unwrap();
+        let ids: Vec<_> = ws[0].sessions.iter().map(|s| (s.session_id.as_deref(), s.session_source)).collect();
+        assert_eq!(ids, vec![(Some(A), Some(SessionSource::Registry)), (Some(B), Some(SessionSource::Registry))]);
+        // The search by title finds the newest of the two, B, for both tabs.
+        assert!(title_overruled(Some(B), Some(A)));
+        assert!(!title_overruled(Some(B), Some(B)));
+        assert!(!title_overruled(Some(B), None));
+        assert!(!title_overruled(None, Some(A)));
     }
 
     #[test]

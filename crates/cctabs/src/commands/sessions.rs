@@ -14,6 +14,7 @@ use crate::core::session::{js_slice, js_trim};
 use crate::core::session_rows::collect_session_rows;
 use crate::core::session_status::{classify_terminal_buffer, parse_permission_mode};
 use crate::core::suspend_ops::suspended_tabs_in;
+use crate::core::tab_gone::{gone_tabs, status_unless_gone};
 use crate::types::SessionStatus;
 
 /// Rows of captured output to read per tab — see session_rows.rs.
@@ -47,6 +48,7 @@ fn status_label(status: SessionStatus, dormant: bool) -> String {
         SessionStatus::Idle => "○ idle (waiting for input)".into(),
         SessionStatus::Unreadable => "? unreadable".into(),
         SessionStatus::Terminal => "  terminal".into(),
+        SessionStatus::Gone => "✕ gone (its program has ended; the tab only shows its last screen)".into(),
     }
 }
 
@@ -93,6 +95,7 @@ fn run(ctx: &Ctx) -> anyhow::Result<()> {
     let current_ws = adapter.current_workspace_id()?;
     let proc_rows = read_process_table();
     let suspended = suspended_tabs_in(adapter.as_ref(), &data, proc_rows.as_deref());
+    let gone = gone_tabs(adapter.as_ref(), &data, proc_rows.as_deref()).gone;
     let codex_tabs: Vec<ProcTab> = data
         .tab_order
         .iter()
@@ -141,9 +144,9 @@ fn run(ctx: &Ctx) -> anyhow::Result<()> {
             let status = if susp.is_some() {
                 SessionStatus::Suspended
             } else if on_screen == SessionStatus::Suspended && proc_rows.is_some() {
-                SessionStatus::Terminal
+                status_unless_gone(SessionStatus::Terminal, gone.contains(tab_id))
             } else {
-                on_screen
+                status_unless_gone(on_screen, gone.contains(tab_id))
             };
             let permission_mode = match susp {
                 Some(s) => s.record.permission_mode,
@@ -181,6 +184,9 @@ fn run(ctx: &Ctx) -> anyhow::Result<()> {
                     Some(pid) if pid != 0 => println!("    no output captured, but pid {pid} is running — open it to see"),
                     _ => println!("    no output captured and no process — the shell is gone"),
                 }
+            }
+            if status == SessionStatus::Gone {
+                println!("    bring it back: cctabs resume {name} <dir>");
             }
             if status == SessionStatus::Terminal {
                 let last = last_line(&buffer);

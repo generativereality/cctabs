@@ -14,7 +14,7 @@ You drive Claude Code and Codex CLI sessions that each run in their own **termin
 
 ## Rules
 
-1. **Look before you open.** `cctabs sessions` shows every tab: `● active`, `○ idle`, `terminal` (a shell), `? unreadable` (no output captured, which is NOT "dead": the pid line says something runs there).
+1. **Look before you open.** `cctabs sessions` shows every tab: `● active`, `○ idle`, `terminal` (a shell), `? unreadable` (no output captured, which is NOT "dead": the pid line says something runs there), `✕ gone` (its program has ended and only the last screen is left: `cctabs resume <name> <dir>`).
 2. **One bare `cctabs …` per Bash call.** No `cd …;` in front (the dir is an argument), nothing chained after, never two `cctabs new` in one call (two tabs: two calls). A user's `Bash(cctabs:*)` allow rule only covers a call that *is* a cctabs command; auto mode refused a chained one that opened tabs.
 3. **Hand the task to `new` itself:** `--prompt "…"` for a line, `--path <file>` for anything longer (only the path crosses the prompt line; a pasted 6.8 KB brief once arrived as its last 756 bytes). Never `send` right after a bare `new`: Claude is still starting.
 4. **The trust dialog.** In a folder Claude Code hasn't trusted, a new tab opens on "Do you trust this folder?", whose cursor starts on **No, exit**. cctabs answers it for the folder you named and sends nothing while any dialog is open (it prints what to run after). By hand it is `printf '\033[B' | cctabs send <tab>`, never a bare Enter. Never answer the one-time Bypass Permissions question: it is the user's. → [trust-gate.md](references/trust-gate.md)

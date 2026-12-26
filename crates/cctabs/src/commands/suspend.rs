@@ -12,7 +12,7 @@ use crate::core::adapter::{require_adapter, TerminalAdapter};
 use crate::core::claude_procs::{claude_procs_of, launched_session_of, live_session_pids, no_process_list, own_claude_proc, read_process_table, ClaudeProc, ProcMatchVia};
 use crate::core::codex::Engine;
 use crate::core::colors::resolve_tab_color;
-use crate::core::session_rows::{collect_session_rows, SessionRow};
+use crate::core::session_rows::{collect_session_rows, SessionRow, SessionSource};
 use crate::core::suspend_ops::{placeholder_shell_or_throw, report_wake, revive_dormant, suspend_tab, suspended_tabs_in, wake_suspended_tab, SuspendInput, WakeTarget};
 use crate::core::tab_target::{resolve_tab_target, TabTargetResult};
 use crate::log;
@@ -69,6 +69,9 @@ pub(crate) fn check_row(
     if row.current || (self_pid.is_some() && row.claude_pid == self_pid) {
         return Fail("that is this session — an agent cannot suspend itself".into());
     }
+    if row.status == "gone" {
+        return Fail(format!("its program has already ended, so there is nothing to suspend. Bring it back with `cctabs resume {}`", row.name));
+    }
     let Some(session_id) = row.session_id.as_deref().filter(|s| !s.is_empty()) else {
         return Fail(format!(
             "no session resolved for \"{}\" ({}), so there would be nothing to wake into",
@@ -88,7 +91,8 @@ pub(crate) fn check_row(
     // launched on this session id.
     let mut claude_pid = row.codex_pid;
     if row.claude_pid.is_some() && row.claude_pid_via == Some(ProcMatchVia::ShellPid) {
-        let launched = procs.iter().find(|p| Some(p.pid) == row.claude_pid);
+        // The registry says which session it is on now; argv only which one it was started on, before any `/clear`.
+        let launched = procs.iter().find(|p| Some(p.pid) == row.claude_pid && row.session_source != Some(SessionSource::Registry));
         let launched_id = launched.and_then(launched_session_of);
         if let Some(lid) = launched_id.filter(|l| !l.is_empty() && l != session_id) {
             return Fail(format!(
@@ -362,6 +366,7 @@ mod tests {
         // Two processes on the session: refuse.
         let two: HashMap<String, Vec<u32>> = [(SID.to_string(), vec![7, 8])].into();
         assert!(matches!(check_row(&row("idle"), None, false, &[], &two, true), RowVerdict::Fail(m) if m.starts_with("2 Claude processes")));
+        assert!(matches!(check(&row("gone")), RowVerdict::Fail(m) if m.contains("already ended")));
         // Idle but not tied to a process.
         assert!(matches!(check(&row("idle")), RowVerdict::Fail(m) if m.starts_with("Claude is running here")));
         assert!(matches!(check(&row("unreadable")), RowVerdict::Fail(m) if m.starts_with("no Claude and no readable shell")));
@@ -373,6 +378,10 @@ mod tests {
         assert!(matches!(check_row(&r, None, false, &[other], &HashMap::new(), true), RowVerdict::Fail(m) if m.contains("launched on 99999999…")));
         let same = ClaudeProc { pid: 9, resume_id: Some(SID.into()), ..Default::default() };
         assert_eq!(check_row(&r, None, false, &[same], &HashMap::new(), true), RowVerdict::Go(Some(9)));
+        // It was launched there, and Claude's own registry says it has moved on to this one.
+        r.session_source = Some(SessionSource::Registry);
+        let other = ClaudeProc { pid: 9, resume_id: Some("99999999-0000".into()), ..Default::default() };
+        assert_eq!(check_row(&r, None, false, &[other], &HashMap::new(), true), RowVerdict::Go(Some(9)));
         // A Codex tab stops its Codex.
         let mut c = row("idle");
         c.engine = Some(Engine::Codex);

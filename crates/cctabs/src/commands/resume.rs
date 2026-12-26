@@ -11,7 +11,7 @@ use crate::cli::{Arg, Command, Ctx};
 use crate::core::resume_report::typed_line;
 use crate::core::adapter::require_adapter;
 use crate::core::backends::{backend_env_with_marker, list_backends, resolve_backend, resolve_backend_name};
-use crate::core::claude_procs::{live_session_pids, read_process_table};
+use crate::core::claude_procs::{claude_procs_of, live_session_of, live_session_pids, read_process_table, registered_session_of, ProcRow};
 use crate::core::codex::{codex_status, Engine};
 use crate::core::codex_sessions::read_codex_sessions;
 use crate::core::codex_state::named_codex;
@@ -28,6 +28,7 @@ use crate::core::session_rows::{collect_session_rows, SessionRow};
 use crate::core::orca_accounts::launch_env_for_session;
 use crate::core::shell::{posix_env_prefix, resolve_tab_shell, shell_quote_arg};
 use crate::core::suspend_ops::{suspended_tabs_in, WakeTarget};
+use crate::core::tab_gone::gone_tabs;
 use crate::log;
 use crate::types::SessionStatus;
 
@@ -187,6 +188,14 @@ fn relocate_from_dead_worktree(session_id: &str, dir: &str, config_root: &str) -
     Ok(())
 }
 
+/// The pid of a Claude that is on `session_id` now, by its registry entry or else the id it was launched on.
+fn running_on(rows: &[ProcRow], session_id: &str, registered: impl Fn(u32) -> Option<String>) -> Option<u32> {
+    claude_procs_of(rows)
+        .into_iter()
+        .find(|p| live_session_of(p, &registered).is_some_and(|l| l.id.eq_ignore_ascii_case(session_id)))
+        .map(|p| p.pid)
+}
+
 fn all_rows(adapter: &dyn crate::core::adapter::TerminalAdapter) -> anyhow::Result<Vec<SessionRow>> {
     Ok(collect_session_rows(adapter, read_process_table().as_deref())?.into_iter().flat_map(|w| w.sessions).collect())
 }
@@ -279,7 +288,10 @@ fn run(ctx: &Ctx) -> anyhow::Result<()> {
         .and_then(|t| engine_data.tabs_by_id.get(t))
         .and_then(|bs| bs.iter().find(|b| b.view == "term"))
         .cloned();
-    let codex_on_screen = target.as_ref().and_then(|t| t.claude_pid).is_none_or(|p| p == 0)
+    // Its program has ended: whatever is on the screen, the tab is there to be opened again.
+    let target_gone = target.as_ref().is_some_and(|t| t.status == "gone");
+    let codex_on_screen = !target_gone
+        && target.as_ref().and_then(|t| t.claude_pid).is_none_or(|p| p == 0)
         && target_block.as_ref().is_some_and(|b| codex_status(&engine_adapter.scrollback(&b.blockid, 80)).is_some());
     let known_claude_id = match &explicit_session {
         Some(s) if codex_matches.is_empty() => locate_session_by_id(s, None, &ConfigDirScope::All)?.is_some(),
@@ -318,7 +330,7 @@ fn run(ctx: &Ctx) -> anyhow::Result<()> {
         let Some(session_id) = session_id.filter(|s| !s.is_empty()) else {
             log::fail("Cannot identify the Codex session unambiguously. Use --engine codex --session <full-id>; no Claude session was opened.");
         };
-        if !targets.is_empty() {
+        if !targets.is_empty() && !target_gone {
             let same = target.as_ref().is_some_and(|t| t.engine == Some(Engine::Codex) && t.session_id.as_deref() == Some(&session_id));
             if !same {
                 log::fail(format!("Tab \"{display_name}\" already exists with a different or unknown session; use another name."));
@@ -351,6 +363,12 @@ fn run(ctx: &Ctx) -> anyhow::Result<()> {
         } else {
             named.as_ref().map(|n| n.cwd.clone()).or_else(|| codex_matches.first().map(|s| s.cwd.clone())).unwrap_or_default()
         };
+        if target_gone {
+            log::info(format!("The program in tab \"{display_name}\" has ended — opening it again"));
+            for b in engine_data.tabs_by_id.get(&targets[0]).into_iter().flatten() {
+                engine_adapter.delete_block(&b.blockid)?;
+            }
+        }
         let tab_id = open_codex_session(&OpenCodexOptions {
             tab_name: display_name.clone(),
             dir: open_dir,
@@ -522,6 +540,45 @@ fn run(ctx: &Ctx) -> anyhow::Result<()> {
         // inside Claude itself (CLAUDECODE=1) — there send_input would go to Claude's UI, not a shell.
         let is_current_tab = tab_id == adapter.current_tab_id()?;
         let inside_claude = std::env::var("CLAUDECODE").is_ok_and(|v| !v.is_empty());
+        let recreate = || -> anyhow::Result<()> {
+            for b in &blocks {
+                adapter.delete_block(&b.blockid)?;
+            }
+            adapter.close_socket();
+            let new_tab_id = open_session(&OpenSessionOptions {
+                tab_name: display_name.clone(),
+                dir: dir.clone(),
+                claude_cmd: resume_cmd(&session_id),
+                env_vars: env_vars.clone(),
+                model_override: resolved_model.clone(),
+                after_active: true,
+                color: color.clone(),
+                ..Default::default()
+            })?;
+            log::success(format!(
+                "Tab \"{display_name}\" [{}] → claude --resume {}… at {dir} (recreated){be}",
+                short8(&new_tab_id),
+                short8(&session_id)
+            ));
+            Ok(())
+        };
+
+        // The screen still shows Claude, but its program has ended. Asked again here, right before the tab is closed.
+        if target_gone && !is_current_tab {
+            let rows = read_process_table();
+            if gone_tabs(adapter.as_ref(), &data, rows.as_deref()).gone.contains(&tab_id) {
+                if let Some(pid) = rows.as_deref().and_then(|r| running_on(r, &session_id, |p| registered_session_of(p, None))) {
+                    adapter.close_socket();
+                    log::fail(format!(
+                        "Tab \"{display_name}\" has no program left, but session {}… is still running outside it (pid {pid}). A second Claude on it would mix two conversations, so nothing was opened.",
+                        short8(&session_id)
+                    ));
+                }
+                log::info(format!("The program in tab \"{display_name}\" has ended (only its last screen is left) — recreating"));
+                return recreate();
+            }
+        }
+
         let status = adapter.detect_session_status(&term_block.blockid)?;
         if matches!(status, SessionStatus::Active | SessionStatus::Idle) && !(is_current_tab && !inside_claude) {
             adapter.close_socket();
@@ -544,26 +601,7 @@ fn run(ctx: &Ctx) -> anyhow::Result<()> {
             let still_empty = adapter.confirm_scrollback_empty(&term_block.blockid, 3, 500);
             if still_empty {
                 log::info(format!("Tab \"{display_name}\" has no live shell (no process, no output) — recreating"));
-                for b in &blocks {
-                    adapter.delete_block(&b.blockid)?;
-                }
-                adapter.close_socket();
-                let new_tab_id = open_session(&OpenSessionOptions {
-                    tab_name: display_name.clone(),
-                    dir: dir.clone(),
-                    claude_cmd: resume_cmd(&session_id),
-                    env_vars,
-                    model_override: resolved_model,
-                    after_active: true,
-                    color,
-                    ..Default::default()
-                })?;
-                log::success(format!(
-                    "Tab \"{display_name}\" [{}] → claude --resume {}… at {dir} (recreated){be}",
-                    short8(&new_tab_id),
-                    short8(&session_id)
-                ));
-                return Ok(());
+                return recreate();
             }
         }
 
@@ -663,6 +701,17 @@ mod tests {
                 tab_color_names().join(", ")
             )
         );
+    }
+
+    #[test]
+    fn finds_a_claude_on_the_session_by_its_registry_before_its_argv() {
+        let a = "aaaaaaaa-1111-4111-8111-111111111111";
+        let b = "bbbbbbbb-2222-4222-8222-222222222222";
+        let rows = crate::core::claude_procs::parse_process_table(&format!("7 1 claude --resume {a}\n8 1 -zsh"));
+        assert_eq!(running_on(&rows, a, |_| None), Some(7));
+        // After a `/clear` it is on another one.
+        assert_eq!(running_on(&rows, a, |_| Some(b.to_string())), None);
+        assert_eq!(running_on(&rows, b, |_| Some(b.to_string())), Some(7));
     }
 
     #[test]

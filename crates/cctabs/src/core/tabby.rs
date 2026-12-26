@@ -464,6 +464,10 @@ impl TerminalAdapter for TabbyAdapter {
         Some(caps)
     }
 
+    fn missing_pid_means_no_process(&self) -> bool {
+        self.has_cap("stable-pid")
+    }
+
     fn screen_text(&self, block_id: &str) -> Option<Option<String>> {
         if !self.has_cap("screen") {
             return Some(None);

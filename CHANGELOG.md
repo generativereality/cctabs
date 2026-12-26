@@ -3,6 +3,11 @@
 All notable changes to **cctabs** are listed here. The user-facing version of this
 page lives at [cctabs.com/changelog](https://cctabs.com/changelog).
 
+## Unreleased
+
+- **Tabby: a tab whose program was killed no longer reads as `idle` or `active`, and `resume` brings it back.** Tabby keeps such a tab with its last screen, and cctabs read the state from that screen. `sessions` now lists it as `gone` (`"status": "gone"` in `--json`), and `resume` and `restore` close it and open the conversation in a new tab. cctabs looks twice before it calls a tab gone, because a busy computer can fail to report a running tab's process. `resume` opens nothing if the conversation is still running somewhere else. `send`, `suspend` and `key` say that the program has ended instead of typing into the dead tab.
+- **Two tabs with the same name in the same folder each get their own session.** `sessions --json` gave both the newest conversation with that name, although each ran its own. Claude Code's own record of its running sessions now decides, also for `transcript`, `send --verify`, `profile-copy`, `suspend` and `restart`. After `/clear`, `suspend` and `restart` follow the tab to the conversation it is on now.
+
 ## 0.11.1 — 2026-12-24
 
 - **Orca: `restore`, `resume`, `wake` and `move` bring a tab back on its own Claude account.** Orca starts new tabs on the account selected in its account menu. A tab opened without `-b` came back on that one, whichever account it had been using, without a word. cctabs now reads from the conversation which account it belongs to. If that account is not signed in on this computer, cctabs says so and the tab opens on the selected one. A new tab without `-b` still starts on the account selected in Orca.

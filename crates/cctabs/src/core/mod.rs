@@ -53,6 +53,7 @@ pub mod suspend_ops;
 pub mod suspend;
 pub mod tab_agent;
 pub mod tab_exit;
+pub mod tab_gone;
 pub mod tab_match;
 pub mod tab_session;
 pub mod tab_target;
