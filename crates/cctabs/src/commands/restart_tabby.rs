@@ -16,10 +16,13 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 
 use crate::cli::{Arg, Command, Ctx};
-use crate::commands::manifest::{gather_manifest, iso_now, manifest_json, report_manifest, GatherOpts};
+use crate::commands::loops::{loops_of, warn_of_loops};
+use crate::commands::manifest::{gather_manifest, iso_now, manifest_json, report_dead, report_manifest, GatherOpts};
 use crate::core::adapter::{require_adapter, OpenTabOpts, TerminalAdapter};
 use crate::core::claude_procs::{read_own_process_table, rows_or_unknown};
+use crate::core::codex::Engine;
 use crate::core::config::home_dir;
+use crate::core::dead_tabs::DeadTab;
 use crate::core::fleet_manifest::{without_invalid, ProblemCode, Severity};
 use crate::core::fleet_state::{
     app_label, app_launch_env, app_lifecycle, app_main_pids, app_win_image, bring_app_to_front, check_capture,
@@ -28,6 +31,7 @@ use crate::core::fleet_state::{
 };
 use crate::core::orca::{orca_app_up, OrcaAdapter};
 use crate::core::session::pjoin;
+use crate::core::session_rows::SessionRow;
 use crate::core::shell::{platform_name, resolve_tab_shell, shell_quote_arg, tab_launch_argv};
 use crate::core::terminal::{detect_terminal, run_captured, KnownTerminal};
 use crate::log;
@@ -74,6 +78,23 @@ pub struct SaveAndCloseOpts {
     pub then: String,
 }
 
+/// A refused save, with the way out when a tab without a folder is the reason. Where the plugin can tell that a tab is
+/// dead it never gets this far.
+fn with_folderless_hint(message: String, rows: &[SessionRow], dead: &[DeadTab]) -> String {
+    let names: Vec<&str> = rows
+        .iter()
+        .filter(|r| r.cwd.is_empty() && r.session_id.is_none() && !dead.iter().any(|d| d.name == r.name))
+        .map(|r| r.name.as_str())
+        .collect();
+    if names.is_empty() {
+        return message;
+    }
+    format!(
+        "{message}\nThe terminal reports no folder for: {}. If such a tab is dead, bring it back with `cctabs resume <tab> <dir>` or close it, then run this again.",
+        names.join(", ")
+    )
+}
+
 /// Save the fleet, check the save, and close every tab but this one. Shared by `restart-tabby` and `prepare-reboot`;
 /// returns the caller's tab id.
 pub fn save_and_close(adapter: &dyn TerminalAdapter, opts: &SaveAndCloseOpts) -> anyhow::Result<String> {
@@ -84,7 +105,7 @@ pub fn save_and_close(adapter: &dyn TerminalAdapter, opts: &SaveAndCloseOpts) ->
 
     // -- save --
     // The calling session is kept in: it ends with Tabby too, and comes back in the restore like every other.
-    let gathered = gather_manifest(adapter, &GatherOpts { include_self: true, repoint_missing_dirs: None })?;
+    let gathered = gather_manifest(adapter, &GatherOpts { include_self: true, repoint_missing_dirs: None, adopt_dead: true })?;
     let result = gathered.result;
     let live_tab_ids: Vec<String> =
         adapter.blocks_list()?.into_iter().filter(|b| b.view == "term").map(|b| b.tabid).collect();
@@ -97,12 +118,20 @@ pub fn save_and_close(adapter: &dyn TerminalAdapter, opts: &SaveAndCloseOpts) ->
     let captured: Vec<String> = gathered.rows.iter().map(|r| r.tab_id.clone()).collect();
     let check = check_capture(&captured, &live_tab_ids, &errors);
     report_manifest(&result, false);
+    report_dead(&gathered.dead);
     if let Err(message) = check {
-        log::fail(message);
+        log::fail(with_folderless_hint(message, &gathered.rows, &gathered.dead));
     }
     let entries = restorable_entries(&without_invalid(&result));
     let no_session: Vec<String> =
         result.problems.iter().filter(|p| p.code == ProblemCode::NoSession).map(|p| p.name.clone()).collect();
+    // A suspended session has no Claude to hold a timer.
+    let loops = loops_of(
+        entries
+            .iter()
+            .filter(|e| e.engine != Some(Engine::Codex) && e.suspended != Some(true))
+            .filter_map(|e| Some((e.name.as_str(), e.session_id.as_deref()?))),
+    );
     let manifest_path = stamped_manifest_path(&chrono::Local::now().naive_local(), None);
     fs::create_dir_all(fleet_dir())?;
     fs::write(&manifest_path, manifest_json(&entries))?;
@@ -124,6 +153,7 @@ pub fn save_and_close(adapter: &dyn TerminalAdapter, opts: &SaveAndCloseOpts) ->
             no_session.join(", ")
         ));
     }
+    warn_of_loops(&loops);
     log::info(format!(
         "Then: close the {} other tab(s) by id, {}{}",
         others.len(),
@@ -153,6 +183,7 @@ pub fn save_and_close(adapter: &dyn TerminalAdapter, opts: &SaveAndCloseOpts) ->
             sessions: with_session as u64,
             suspend_older_than: suspend_age.clone(),
             no_session,
+            loops,
         },
         None,
     )?;
@@ -723,6 +754,19 @@ mod tests {
         assert_eq!(many.iter().map(|p| p.pid).collect::<Vec<_>>(), [1, 2]);
         assert_eq!(parse_cim_rows("").unwrap(), vec![]);
         assert!(parse_cim_rows("Get-CimInstance : not recognised").is_none());
+    }
+
+    #[test]
+    fn a_refusal_over_a_tab_without_a_folder_says_how_to_get_past_it() {
+        use crate::core::dead_tabs::DeadFate;
+        use crate::core::session_lookup::SessionLookup;
+        let rows = [
+            SessionRow::new("b1", "t1", "herder", "", "idle", SessionLookup::NoCwd),
+            SessionRow::new("b2", "t2", "api", "/w", "idle", SessionLookup::NotFound),
+        ];
+        assert!(with_folderless_hint("No.".into(), &rows, &[]).contains("no folder for: herder. "));
+        let dead = [DeadTab { name: "herder".into(), fate: DeadFate::NoConversation }];
+        assert_eq!(with_folderless_hint("No.".into(), &rows, &dead), "No.");
     }
 
     #[test]

@@ -32,3 +32,9 @@ jobs:
           name: cctabs-windows-x64
           path: target/release/cctabs.exe
           retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'macOS'
+        with:
+          name: cctabs-macos-arm64
+          path: target/release/cctabs
+          retention-days: 7

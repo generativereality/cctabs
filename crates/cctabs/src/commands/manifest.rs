@@ -14,9 +14,11 @@ use crate::core::codex::Engine;
 use crate::core::codex_sessions::{codex_live_session_pids, read_codex_sessions};
 use crate::core::config::home_dir;
 use crate::core::config_dirs::{resolve_path, ConfigDirScope};
-use crate::core::fleet_manifest::{build_manifest, without_invalid, ManifestEntry, ManifestOptions, ManifestResult, Severity};
-use crate::core::session::path_to_project_slug;
+use crate::core::dead_tabs::{adopt_dead_tabs, DeadFate, DeadTab};
+use crate::core::fleet_manifest::{build_manifest, repo_root_of_worktree, without_invalid, ManifestEntry, ManifestOptions, ManifestResult, Severity};
+use crate::core::session::{path_to_project_slug, NamedSessionSearch};
 use crate::core::session_rows::{collect_session_rows, SessionRow};
+use crate::core::tab_gone::gone_tabs;
 use crate::core::transcript::locate_transcript_file;
 use crate::log;
 
@@ -26,12 +28,17 @@ pub struct GatheredManifest {
     pub proc_rows: Option<Vec<ProcRow>>,
     /// Every tab row the manifest was built from, caller included.
     pub rows: Vec<SessionRow>,
+    /// The dead tabs among them and what becomes of each. Empty without `adopt_dead`.
+    pub dead: Vec<DeadTab>,
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct GatherOpts {
     pub include_self: bool,
     pub repoint_missing_dirs: Option<String>,
+    /// Give a dead tab the newest conversation of its name, or leave it out, instead of an error (see `dead_tabs`).
+    /// For a restart, which closes or rebuilds the tab anyway.
+    pub adopt_dead: bool,
 }
 
 fn located_file(id: &str) -> Option<String> {
@@ -76,8 +83,26 @@ pub fn gather_manifest(adapter: &dyn TerminalAdapter, opts: &GatherOpts) -> anyh
         None => false,
     };
 
+    let mut dead = Vec::new();
+    let mut to_save = rows.clone();
+    if opts.adopt_dead && rows.iter().any(|r| r.session_id.is_none()) {
+        let gone = gone_tabs(adapter, &adapter.get_all_data()?, proc_rows.as_deref()).gone;
+        if !gone.is_empty() {
+            // Made on the first dead tab that needs it: it lists every transcript on the computer.
+            let mut search: Option<NamedSessionSearch> = None;
+            let mut find = |name: &str| {
+                if search.is_none() {
+                    search = NamedSessionSearch::new(&ConfigDirScope::All).ok();
+                }
+                search.as_mut()?.find(name)
+            };
+            let dir_ok = |d: &str| dir_exists(d) || repo_root_of_worktree(d).is_some_and(|repo| dir_exists(&repo));
+            (to_save, dead) = adopt_dead_tabs(to_save, &gone, &live, &mut find, &dir_ok);
+        }
+    }
+
     let result = build_manifest(
-        &rows,
+        &to_save,
         &ManifestOptions {
             self_session_id,
             self_codex_pid: own_codex.and_then(|r| r.codex_pid),
@@ -90,7 +115,17 @@ pub fn gather_manifest(adapter: &dyn TerminalAdapter, opts: &GatherOpts) -> anyh
             live_session_pids: live,
         },
     );
-    Ok(GatheredManifest { result, proc_rows, rows })
+    Ok(GatheredManifest { result, proc_rows, rows, dead })
+}
+
+/// Say what becomes of each dead tab.
+pub fn report_dead(dead: &[DeadTab]) {
+    for d in dead {
+        match d.fate {
+            DeadFate::Rebuilt { .. } => log::info(d.describe()),
+            _ => log::warn(d.describe()),
+        }
+    }
 }
 
 /// Print excluded rows and every problem, errors last so they're what stays on screen. `log::info` writes to stdout,
@@ -168,7 +203,7 @@ fn run(ctx: &Ctx) -> anyhow::Result<()> {
     let adapter = require_adapter();
     let gathered = gather_manifest(
         adapter.as_ref(),
-        &GatherOpts { include_self: ctx.flag("include-self"), repoint_missing_dirs: repoint },
+        &GatherOpts { include_self: ctx.flag("include-self"), repoint_missing_dirs: repoint, adopt_dead: false },
     );
     adapter.close_socket();
     let GatheredManifest { result, proc_rows, .. } = gathered?;

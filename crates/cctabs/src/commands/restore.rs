@@ -21,6 +21,7 @@ use std::time::{Duration, Instant};
 use anyhow::Result;
 
 use crate::cli::{Arg, Command, Ctx};
+use crate::commands::loops::set_loops_again;
 use crate::core::resume_report::typed_line;
 use crate::core::account_question::account_question;
 use crate::core::adapter::{require_adapter, AdapterMethod, TerminalAdapter};
@@ -32,7 +33,10 @@ use crate::core::codex_sessions::{codex_live_session_pids, match_codex_tabs, rea
 use crate::core::colors::{apply_tab_color, resolve_color_preference};
 use crate::core::config::{home_dir, load_config};
 use crate::core::config_dirs::{list_claude_config_dirs, resolve_path, ClaudeConfigDir, ConfigDirScope};
-use crate::core::fleet_state::{bring_app_to_front, clear_pending, fleet_dir, pending_reason_text, read_pending, Platform, RestartableApp};
+use crate::core::fleet_state::{
+    bring_app_to_front, clear_pending, fleet_dir, pending_reason_text, read_pending, write_pending, PendingRestore, Platform, RestartableApp,
+};
+use crate::core::loop_timers::{labels, WaitingLoop};
 use crate::core::manifest::parse_manifest;
 use crate::core::open_codex::{codex_launch_body, open_codex_session, OpenCodexOptions};
 use crate::core::open_session::{open_session, read_tab, OpenSessionOptions};
@@ -175,6 +179,10 @@ fn run(ctx: &Ctx) -> Result<()> {
                     .get(id)
                     .cloned()
                     .or_else(|| locate_transcript_file(id, &ConfigDirScope::All).ok().flatten().map(|l| l.file));
+                // A session waiting on a /loop timer is not idle, and asleep it could not take the timer up again.
+                if pending.as_ref().is_some_and(|p| p.loops.iter().any(|l| l.session_id == id)) {
+                    return Some(i64::MAX);
+                }
                 file.and_then(|f| read_last_message_at(&f))
             });
             manifest = split.entries;
@@ -228,7 +236,23 @@ fn run(ctx: &Ctx) -> Result<()> {
             report = run_restore(&req)?;
             exit_one |= report.as_ref().is_some_and(RestoreReport::failed);
         }
-        if pending.is_some() && !dry_run {
+        // Before the marker is cleared: a timer that could not be set again stays in it for the next run.
+        let mut loops_left: Vec<WaitingLoop> = Vec::new();
+        if let Some(p) = pending.as_ref().filter(|p| !p.loops.is_empty()) {
+            if dry_run {
+                log::info(format!("Would then ask for these /loop timers to be set again: {}", labels(&p.loops)));
+            } else {
+                let back = |l: &WaitingLoop| report.as_ref().is_some_and(|r| came_back(r, &l.session_id));
+                let (ready, absent): (Vec<_>, Vec<_>) = p.loops.iter().cloned().partition(back);
+                if !absent.is_empty() {
+                    log::warn(format!("Not back yet, so their /loop timer is not set again: {}", labels(&absent)));
+                }
+                loops_left = absent;
+                loops_left.extend(set_loops_again(&ready));
+                exit_one |= !loops_left.is_empty();
+            }
+        }
+        if let (Some(p), false) = (&pending, dry_run) {
             let failed = report.as_ref().map_or(0, |r| r.outcomes.iter().filter(|o| **o == RestoreOutcome::Failed).count());
             // The fleet is back: make sure it is the window in front (macOS).
             let app = match detect_terminal() {
@@ -244,6 +268,10 @@ fn run(ctx: &Ctx) -> Result<()> {
                 clear_pending(None);
                 log::success("Pending restore done and cleared.");
             } else {
+                // The timers that are set again are not asked for twice.
+                if loops_left != p.loops {
+                    write_pending(&PendingRestore { loops: loops_left, ..p.clone() }, None)?;
+                }
                 log::warn(format!(
                     "The pending restore is kept{}: run `cctabs restore --pending` again to retry; tabs already back are left alone.",
                     if failed > 0 { format!(" ({failed} failed)") } else { String::new() }
@@ -277,6 +305,16 @@ fn run(ctx: &Ctx) -> Result<()> {
         std::process::exit(1);
     }
     Ok(())
+}
+
+/// Whether the restore left this session running in a tab: brought back, or up already.
+fn came_back(report: &RestoreReport, session_id: &str) -> bool {
+    report.plan.iter().zip(&report.outcomes).any(|(p, o)| {
+        let id = p.session_id.as_deref().or(p.entry.session_id.as_deref());
+        id == Some(session_id)
+            && !is_suspended(p)
+            && (matches!(o, RestoreOutcome::Restored | RestoreOutcome::Unverified) || matches!(p.action, RestoreAction::AlreadyRunning | RestoreAction::SessionLive))
+    })
 }
 
 fn read_manifest_or_exit(manifest_path: &str) -> Vec<RestoreEntry> {
