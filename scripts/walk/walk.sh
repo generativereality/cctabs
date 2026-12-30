@@ -93,7 +93,7 @@ json.dump(d, open(f, "w"))
 P
 
 say "STEP 4: cctabs new, ON THE DEFAULTS"
-run cctabs new first "$WALK_PROJECT" --prompt "SAY-HELLO"
+run cctabs new first "$WALK_PROJECT" --prompt "SAY-DONE"
 sleep 5; run cctabs sessions; run cctabs scrollback first 40
 
 say "STEP 5: CLAUDE, ASKED IN A TAB, OPENS ANOTHER ONE"
@@ -103,8 +103,12 @@ run cctabs send driver "OPEN-A-SECOND-TAB: with cctabs, open a tab called tests 
 sleep 25; run cctabs sessions; run cctabs scrollback tests 40; run cctabs scrollback driver 40; run cctabs scrollback first 40
 say "WHAT THE STAND-IN SAW"; tail -c 5000 "$OUT/standin.log"
 say "RESULT"
-if cctabs scrollback tests 60 2>/dev/null | grep -q HELLO-FROM-THE-NEW-TAB; then
+# The conversation file, not the screen: a runner's hidden tab can draw late.
+answered() { grep -rl --include='*.jsonl' HELLO-FROM-THE-NEW-TAB "$HOME/.claude/projects" 2>/dev/null; }
+for _ in $(seq 1 15); do answered >/dev/null && break; sleep 2; done
+if answered; then
   echo "PASS: Claude opened a second tab, and that tab answered"
+  run cctabs sessions
 else
   echo "FAIL: no answer from a second tab"; exit 1
 fi
