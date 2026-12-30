@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use serde::{Serialize, Serializer};
 
 use crate::core::adapter::{AdapterMethod, TerminalAdapter};
-use crate::core::claude_procs::{live_session_of, match_tabs_to_claude, registered_idle, registered_session_of, ProcMatchVia, ProcRow, ProcTab};
+use crate::core::claude_procs::{live_session_of, match_tabs_to_claude, registered_idle, registered_session_of, ProcMatchVia, ProcRow, ProcTab, TabProc};
 use crate::core::codex::Engine;
 use crate::core::codex_sessions::{codex_resume_id, match_codex_tabs, read_codex_sessions, CodexSession};
 use crate::core::config_dirs::ConfigDirScope;
@@ -174,6 +174,17 @@ fn title_overruled(by_title: Option<&str>, exact: Option<&str>) -> bool {
     matches!((by_title, exact), (Some(t), Some(e)) if t != e)
 }
 
+/// What a tab's screen says, corrected by the Claude under the tab's own shell. A tab nobody has shown can keep its last
+/// mid-turn screen for good (Tabby on Windows), and the Claude in it knows better. `says_idle` is [`registered_idle`].
+pub fn status_now(on_screen: SessionStatus, claude: Option<&TabProc>, says_idle: &dyn Fn(u32) -> bool) -> SessionStatus {
+    let settled = || claude.is_some_and(|tp| tp.via == ProcMatchVia::ShellPid && says_idle(tp.proc.pid));
+    if on_screen == SessionStatus::Active && settled() {
+        SessionStatus::Idle
+    } else {
+        on_screen
+    }
+}
+
 /// Build the `sessions --json` view of every terminal tab.
 ///
 /// `proc_rows` is the process table, or `None` when there is none to read (then no argv fallback happens and no pids
@@ -260,14 +271,8 @@ pub(crate) fn collect_session_rows_with(
                     }
                 }
             }
-            // A tab nobody has shown can keep its last mid-turn screen for good (Tabby on Windows). The Claude under
-            // the tab's own shell knows better.
-            let settled = engine == Engine::Claude
-                && procs_by_tab.get(tab_id).is_some_and(|tp| tp.via == ProcMatchVia::ShellPid && says_idle(tp.proc.pid));
-            let on_screen = match classify_terminal_buffer(&buffer) {
-                SessionStatus::Active if settled => SessionStatus::Idle,
-                s => s,
-            };
+            let claude = procs_by_tab.get(tab_id).filter(|_| engine == Engine::Claude);
+            let on_screen = status_now(classify_terminal_buffer(&buffer), claude, says_idle);
             // The registry/process verdict wins. A marker on screen that they contradict is a stale screen: the tab
             // is the shell it now is.
             let status = if susp.is_some() {
