@@ -1,8 +1,10 @@
 <script setup>
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 
-// The served HTML always holds the first pair: that sentence is what search engines and readers with reduced motion
-// get. After that one word changes at a time, so the sentence reads whole at every moment.
+// The heading's text is always the first pair, also while another word shows: search engines run this script and keep
+// whatever text they find when they look (Google stored "Make Codex CLI aware…" in December 2026). So the other words
+// are drawn by CSS from data-word (home.css) and never enter the page's text. One word changes at a time, so the
+// sentence reads whole at every moment.
 const PAIRS = [
   ['Claude Code', 'your terminal'],
   ['Codex CLI', 'your terminal'],
@@ -21,6 +23,9 @@ const minHeight = ref()
 const lastWidth = ref()
 let timer, fade, resize, width = 0
 
+// The word to draw over slot i, or nothing when the heading's own word is the one to show.
+const drawn = (i) => (words.value[i] === PAIRS[0][i] ? undefined : words.value[i])
+
 // The tallest pair sets the headline's height, so nothing below it moves as the words change.
 function reserve() {
   const el = h1.value
@@ -31,6 +36,7 @@ function reserve() {
   Object.assign(copy.style, { position: 'absolute', visibility: 'hidden', minHeight: '0', width: `${width}px` })
   el.parentNode.appendChild(copy)
   const slots = copy.querySelectorAll('.rot')
+  slots.forEach((s) => s.removeAttribute('data-word'))
   // The last slot keeps the width of its longest name, so "in" stays on its line when a short one shows.
   slots[1].style.minWidth = '0'
   slots[1].textContent = PAIRS[0][1]
@@ -76,5 +82,5 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <h1 ref="h1" :style="{ minHeight }"><span class="sr">cctabs </span>Make <span class="rot" :class="{ out: out[0] }">{{ words[0] }}</span> aware of the other tabs in <span class="rot" :class="{ out: out[1] }" :style="{ minWidth: lastWidth }">{{ words[1] }}</span></h1>
+  <h1 ref="h1" :aria-label="`cctabs: Make ${PAIRS[0][0]} aware of the other tabs in ${PAIRS[0][1]}`" :style="{ minHeight }"><span class="sr">cctabs </span>Make <span class="rot" :class="{ out: out[0] }" :data-word="drawn(0)"><span>{{ PAIRS[0][0] }}</span></span> aware of the other tabs in <span class="rot" :class="{ out: out[1] }" :data-word="drawn(1)" :style="{ minWidth: lastWidth }"><span>{{ PAIRS[0][1] }}</span></span></h1>
 </template>
