@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # The public install steps, followed on a clean computer (a GitHub runner), with the time of each step.
+# In Tabby, or in Orca with WALK_IN=orca.
 # Follows the published pages and program; with $CCTABS_WALK_BIN, that program and this checkout's install scripts.
 # Claude Code is the real one; standin.py answers for the model, because a runner has no Claude sign-in.
 set -u
@@ -61,6 +62,24 @@ fi
 run cctabs --version
 say "in a terminal cctabs does not support"; run cctabs sessions
 
+if [ "${WALK_IN:-tabby}" = orca ]; then
+say "STEP 3: ORCA"
+O=https://github.com/stablyai/orca/releases/latest/download
+if [ $WIN = 1 ]; then
+  curl -fsSL -o "$OUT/o.exe" $O/orca-windows-setup.exe; MSYS2_ARG_CONV_EXCL="*" run "$OUT/o.exe" /S
+  ORCA="$(find "$LOCALAPPDATA/Programs" -maxdepth 2 -iname orca.exe 2>/dev/null | head -1)"
+else
+  a=arm64; [ "$(uname -m)" = x86_64 ] && a=x64
+  curl -fsSL -o "$OUT/o.dmg" $O/orca-macos-$a.dmg; hdiutil attach -nobrowse -quiet -mountpoint "$OUT/dmg" "$OUT/o.dmg"
+  cp -R "$OUT"/dmg/*.app /Applications/; ORCA=/Applications/Orca.app/Contents/MacOS/Orca
+fi
+say "Orca: $ORCA"
+export TERM_PROGRAM=Orca
+run cctabs doctor
+nohup "$ORCA" > "$OUT/orca.log" 2>&1 &
+for _ in $(seq 1 20); do cctabs sessions >/dev/null 2>&1 && break; sleep 2; done
+run cctabs doctor
+else
 say "STEP 3: TABBY"
 if [ $WIN = 1 ]; then
   curl -fsSL -o "$OUT/t.exe" https://github.com/Eugeny/tabby/releases/download/v1.0.238/tabby-1.0.238-setup-x64.exe
@@ -83,6 +102,8 @@ nohup "$TABBY" > "$OUT/tabby.log" 2>&1 &
 for _ in $(seq 1 40); do curl -fsS --max-time 2 http://127.0.0.1:3300/api/health 2>/dev/null && break; sleep 2; done
 run cctabs doctor
 
+fi
+
 # What the README tells people who use auto mode to add.
 $PY - <<P
 import json, os
@@ -102,6 +123,13 @@ sleep 5
 run cctabs send driver "OPEN-A-SECOND-TAB: with cctabs, open a tab called tests and ask it to say hello"
 sleep 25; run cctabs sessions; run cctabs scrollback tests 40; run cctabs scrollback driver 40; run cctabs scrollback first 40
 say "WHAT THE STAND-IN SAW"; tail -c 5000 "$OUT/standin.log"
+say "THE OTHER WAYS IN"
+if [ $WIN = 1 ] && [ -n "$NEW" ]; then
+  for _ in 1 2; do CCTABS_INSTALL_DIR="$(cygpath -w "$OUT/fresh folder")" run powershell -NoProfile -ExecutionPolicy Bypass -File "$(native "$ROOT/install.ps1")"; done
+  powershell -NoProfile -Command "(Get-Item HKCU:\Environment).GetValue('Path','','DoNotExpandEnvironmentNames')"
+fi
+run npm install -g @generativereality/cctabs
+( cd "$OUT"; "$(npm prefix -g)$([ $WIN = 1 ] || echo /bin)/cctabs" --version )
 say "RESULT"
 # The conversation file, not the screen: a runner's hidden tab can draw late.
 answered() { grep -rl --include='*.jsonl' HELLO-FROM-THE-NEW-TAB "$HOME/.claude/projects" 2>/dev/null; }

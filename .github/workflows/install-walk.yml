@@ -1,5 +1,5 @@
 name: Install walk
-# A newcomer's first five minutes on a clean Mac and a clean Windows computer: the plugin, the program, Tabby, and
+# A newcomer's first five minutes on a clean Mac and a clean Windows computer: the plugin, the program, Tabby or Orca, and
 # Claude opening a second tab. The log shows every message they meet. Fails when the second tab doesn't answer.
 on:
   workflow_dispatch:
@@ -23,7 +23,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        # The Intel Mac: GitHub often has no other Mac free.
+        os: [macos-15-intel, windows-latest]
+        terminal: [tabby, orca]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
@@ -34,6 +36,8 @@ jobs:
       - name: Walk
         shell: bash
         timeout-minutes: 10
+        env:
+          WALK_IN: ${{ matrix.terminal }}
         run: |
           exe=cctabs; [ "$RUNNER_OS" = Windows ] && exe=cctabs.exe
           CCTABS_WALK_BIN="$PWD/target/release/$exe" bash scripts/walk/walk.sh "$RUNNER_TEMP/walk"
