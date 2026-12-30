@@ -3,7 +3,7 @@
 All notable changes to **cctabs** are listed here. The user-facing version of this
 page lives at [cctabs.com/changelog](https://cctabs.com/changelog).
 
-## Unreleased
+## 0.11.3 — 2026-12-31
 
 - **The first tab no longer stops on Claude's *Bypass Permissions* warning.** On the defaults, cctabs started Claude with `--allow-dangerously-skip-permissions`. On a computer where that mode had never been accepted, the first `cctabs new` opened on the warning and its prompt was not sent. cctabs now adds the flag only if you have accepted the mode in Claude Code. A `flags` line in your config decides as before.
 - **`cctabs install-tabby-plugin` works without npm.** It downloads the same plugin release, checks it and puts it in place. With npm nothing changes.
