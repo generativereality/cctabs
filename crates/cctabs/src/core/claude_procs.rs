@@ -173,6 +173,21 @@ pub fn launched_session_of(p: &ClaudeProc) -> Option<String> {
 /// — and one that has since been renamed. A live Claude writes its own pid's file when it starts, so a file for a
 /// live Claude pid is that process's, never a dead one's leftover.
 pub fn registered_session_of(pid: u32, roots: Option<&[String]>) -> Option<String> {
+    registry_record_of(pid, roots)?.get("sessionId").and_then(Value::as_str).map(String::from)
+}
+
+/// Whether a running Claude's own registry entry says it is waiting for input, and has for at least `REGISTRY_SETTLED_MS`
+/// (`status: "idle"` with `statusUpdatedAt`, Claude Code 2.1.358). `false` when it is busy, has only just changed, or an
+/// older Claude Code doesn't say.
+pub fn registered_idle(pid: u32, roots: Option<&[String]>, now_ms: i64) -> bool {
+    const REGISTRY_SETTLED_MS: f64 = 2000.0;
+    let Some(rec) = registry_record_of(pid, roots) else { return false };
+    let since = rec.get("statusUpdatedAt").and_then(Value::as_f64);
+    rec.get("status").and_then(Value::as_str) == Some("idle") && since.is_some_and(|t| now_ms as f64 - t >= REGISTRY_SETTLED_MS)
+}
+
+/// The registry entry of a live Claude: the first root whose `sessions/<pid>.json` names this pid and a session.
+fn registry_record_of(pid: u32, roots: Option<&[String]>) -> Option<Value> {
     let owned: Vec<String>;
     let roots = match roots {
         Some(r) => r,
@@ -189,7 +204,7 @@ pub fn registered_session_of(pid: u32, roots: Option<&[String]>) -> Option<Strin
         let pid_ok = rec.get("pid").and_then(Value::as_f64) == Some(pid as f64);
         if let Some(id) = rec.get("sessionId").and_then(Value::as_str) {
             if pid_ok && UUID.is_match(id) {
-                return Some(id.to_string());
+                return Some(rec);
             }
         }
     }
@@ -697,6 +712,27 @@ garbage line
         assert_eq!(registered_session_of(301, Some(&[pjoin(&root, "missing"), root.clone()])).as_deref(), Some(C));
         assert_eq!(registered_session_of(302, Some(&[root.clone()])), None);
         assert_eq!(registered_session_of(303, Some(&[root.clone()])), None);
+    }
+
+    #[test]
+    fn registered_idle_needs_claudes_own_word_and_a_settled_one() {
+        let (_g, root) = tmp("cctabs-reg-idle-");
+        let sessions = pjoin(&root, "sessions");
+        fs::create_dir_all(&sessions).unwrap();
+        let put = |pid: u32, extra: serde_json::Value| {
+            let mut rec = serde_json::json!({ "pid": pid, "sessionId": C });
+            rec.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            fs::write(pjoin(&sessions, &format!("{pid}.json")), rec.to_string()).unwrap();
+        };
+        put(1, serde_json::json!({ "status": "idle", "statusUpdatedAt": 10_000 }));
+        put(2, serde_json::json!({ "status": "busy", "statusUpdatedAt": 10_000 }));
+        put(3, serde_json::json!({}));
+        let idle = |pid, now| registered_idle(pid, Some(&[root.clone()]), now);
+        assert!(idle(1, 12_000));
+        assert!(!idle(1, 11_000)); // a prompt sent a moment ago may not be in the file yet
+        assert!(!idle(2, 60_000));
+        assert!(!idle(3, 60_000)); // an older Claude Code
+        assert!(!idle(4, 60_000));
     }
 
     #[test]

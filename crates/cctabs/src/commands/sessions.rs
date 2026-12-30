@@ -4,14 +4,15 @@
 
 use crate::cli::{Arg, Command, Ctx};
 use crate::core::adapter::{require_adapter, AdapterMethod};
-use crate::core::claude_procs::{read_process_table, ProcTab};
+use crate::core::claude_procs::{match_tabs_to_claude, read_process_table, registered_idle, ProcTab};
 use crate::core::codex::{codex_status, strip_ws};
 use crate::core::codex_sessions::{match_codex_tabs, read_codex_sessions};
 use crate::core::context_usage::{context_by_tab, context_of_session, format_context};
 use crate::core::draft_guard::draft_preview;
 use crate::core::input_draft::DraftState;
+use crate::core::restore_age::now_ms;
 use crate::core::session::{js_slice, js_trim};
-use crate::core::session_rows::collect_session_rows;
+use crate::core::session_rows::{collect_session_rows, status_now};
 use crate::core::session_status::{classify_terminal_buffer, parse_permission_mode};
 use crate::core::suspend_ops::suspended_tabs_in;
 use crate::core::tab_gone::gone_tabs;
@@ -114,6 +115,8 @@ fn run(ctx: &Ctx) -> anyhow::Result<()> {
         })
         .collect();
     let codex = match_codex_tabs(&codex_tabs, proc_rows.as_deref().unwrap_or(&[]), &[]);
+    // The nameless tabs above match by shell pid alone, which is the only tie `status_now` takes.
+    let claude = match_tabs_to_claude(&codex_tabs, proc_rows.as_deref().unwrap_or(&[]));
     let codex_sessions = read_codex_sessions(None);
     let context = context_by_tab(&data, proc_rows.as_deref(), &codex_sessions);
 
@@ -149,7 +152,8 @@ fn run(ctx: &Ctx) -> anyhow::Result<()> {
                 }
             }
             let susp = suspended.get(tab_id);
-            let on_screen = classify_terminal_buffer(&buffer);
+            let claude = claude.get(tab_id).filter(|_| !codex.contains_key(tab_id));
+            let on_screen = status_now(classify_terminal_buffer(&buffer), claude, &|pid| registered_idle(pid, None, now_ms()));
             let status = if susp.is_some() {
                 SessionStatus::Suspended
             } else if on_screen == SessionStatus::Suspended && proc_rows.is_some() {

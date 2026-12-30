@@ -136,7 +136,13 @@ answered() { grep -rl --include='*.jsonl' HELLO-FROM-THE-NEW-TAB "$HOME/.claude/
 for _ in $(seq 1 15); do answered >/dev/null && break; sleep 2; done
 if answered; then
   echo "PASS: Claude opened a second tab, and that tab answered"
-  run cctabs sessions
+  # Every turn is over by now, so no tab may still read as working, shown or not.
+  for _ in $(seq 1 10); do cctabs sessions > "$OUT/after.txt" 2>&1; grep -q 'turn in flight' "$OUT/after.txt" || break; sleep 3; done
+  cat "$OUT/after.txt"
+  if [ -n "$NEW" ] && grep -q 'turn in flight' "$OUT/after.txt"; then
+    head -c 700 "$HOME"/.claude/sessions/*.json; echo; cctabs sessions --json
+    echo "FAIL: a finished tab still reads as active"; exit 1
+  fi
 else
   echo "FAIL: no answer from a second tab"; exit 1
 fi
