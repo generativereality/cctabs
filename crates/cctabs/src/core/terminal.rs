@@ -272,6 +272,12 @@ fn unsupported_terminal_lines(terminal: KnownTerminal) -> Vec<String> {
         "    https://cctabs.com/guide/getting-started".into(),
         format!("    Stuck? Ask at {ASK_URL}"),
         String::new(),
+    ]);
+    // Without a name there is no adapter to ask for.
+    if terminal == KnownTerminal::Unknown {
+        return lines;
+    }
+    lines.extend([
         format!("  Option 2 — Add {name} support (one adapter file, PRs welcome):"),
         format!("    git clone {repo}"),
         "    cd cctabs".into(),
@@ -553,6 +559,8 @@ pub(crate) mod tests {
         assert!(other.contains("https://herdr.dev/tui"));
         assert!(other.contains("https://herdr.dev — the desktop app"));
         assert!(other.contains("crates/cctabs/src/core/iterm2.rs"));
+        let unknown = unsupported_terminal_lines(KnownTerminal::Unknown).join("\n");
+        assert!(unknown.contains(ASK_URL) && !unknown.contains("Option 2"), "{unknown}");
     }
 
     #[test]

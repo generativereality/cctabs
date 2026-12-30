@@ -72,7 +72,7 @@ impl fmt::Display for TabbyPluginUnreachableError {
             format!("cctabs Tabby plugin not reachable at http://{}:{}.", self.host, self.port),
             self.underlying.as_ref().map(|u| format!("  reason: {u}")).unwrap_or_default(),
             String::new(),
-            "Tabby needs the small cctabs plugin. Install it from inside a Tabby tab; it saves your tabs, restarts Tabby and brings them back:".into(),
+            "Tabby needs the small cctabs plugin. Install it from a Tabby tab:".into(),
             "  cctabs install-tabby-plugin".into(),
             String::new(),
             "Or do it by hand:".into(),

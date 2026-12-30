@@ -100,7 +100,7 @@ say "STEP 5: CLAUDE, ASKED IN A TAB, OPENS ANOTHER ONE"
 run cctabs new driver "$WALK_PROJECT"
 sleep 5
 run cctabs send driver "OPEN-A-SECOND-TAB: with cctabs, open a tab called tests and ask it to say hello"
-sleep 25; run cctabs sessions; run cctabs scrollback tests 40; run cctabs scrollback driver 40
+sleep 25; run cctabs sessions; run cctabs scrollback tests 40; run cctabs scrollback driver 40; run cctabs scrollback first 40
 say "WHAT THE STAND-IN SAW"; tail -c 5000 "$OUT/standin.log"
 say "RESULT"
 if cctabs scrollback tests 60 2>/dev/null | grep -q HELLO-FROM-THE-NEW-TAB; then
