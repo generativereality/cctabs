@@ -27,6 +27,8 @@ html:has(.cchome){background:#0c0f13;scroll-behavior:smooth}
 .cchome h1{font-weight:600;font-size:var(--t-3xl);line-height:1.05;letter-spacing:-.035em;text-wrap:balance}
 .cchome h1 .rot{display:inline-block;white-space:nowrap;color:var(--accent);transition:opacity .28s cubic-bezier(.2,.7,.2,1),transform .28s cubic-bezier(.2,.7,.2,1)}
 .cchome h1 .rot.out{opacity:0;transform:translateY(.18em)}
+.cchome h1 .rot[data-word]>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.cchome h1 .rot[data-word]::after{content:attr(data-word)}
 .cchome .lede{color:var(--muted);margin-top:var(--s3);max-width:52ch;font-size:var(--t-l);line-height:1.45}
 .cchome .say{color:var(--muted);margin-top:var(--s1);max-width:60ch;font-size:var(--t-s)}
 .cchome .say code{overflow-wrap:anywhere;background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:1px 5px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
