@@ -236,6 +236,18 @@ pub(crate) fn js_truthy(v: &serde_json::Value) -> bool {
     }
 }
 
+/// Where someone who is stuck can ask.
+pub const ASK_URL: &str = "https://github.com/generativereality/cctabs/issues/new";
+
+/// How to get Tabby on this computer.
+pub fn get_tabby() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "brew install --cask tabby   (or download it from https://tabby.sh)"
+    } else {
+        "download it from https://tabby.sh"
+    }
+}
+
 pub fn print_unsupported_terminal_error(terminal: KnownTerminal) {
     eprintln!("{}", unsupported_terminal_lines(terminal).join("\n"));
 }
@@ -252,12 +264,13 @@ fn unsupported_terminal_lines(terminal: KnownTerminal) -> Vec<String> {
     ];
     lines.extend([
         "  Option 1 — Switch to a supported terminal:".into(),
-        "    Tabby: brew install --cask tabby".into(),
+        format!("    Tabby: {}", get_tabby()),
         "           cctabs install-tabby-plugin   # run this from inside a Tabby tab".into(),
         "    Orca:  https://onorca.dev — nothing to install on the cctabs side".into(),
         "    Herdr TUI: https://herdr.dev/tui — runs inside the terminal you have; nothing to install on the cctabs side".into(),
         "    Herdr app: https://herdr.dev — the desktop app; nothing to install on the cctabs side".into(),
         "    https://cctabs.com/guide/getting-started".into(),
+        format!("    Stuck? Ask at {ASK_URL}"),
         String::new(),
         format!("  Option 2 — Add {name} support (one adapter file, PRs welcome):"),
         format!("    git clone {repo}"),

@@ -1,0 +1,39 @@
+name: Install walk
+# A newcomer's first five minutes on a clean Mac and a clean Windows computer: the plugin, the program, Tabby, and
+# Claude opening a second tab. The log shows every message they meet. Fails when the second tab doesn't answer.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'install.sh'
+      - 'install.ps1'
+      - 'scripts/walk/**'
+      - 'crates/cctabs/src/core/config.rs'
+      - 'crates/cctabs/src/core/open_session.rs'
+      - 'crates/cctabs/src/core/tabby_plugin_dir.rs'
+      - 'crates/cctabs/src/commands/install_tabby_plugin.rs'
+      - '.github/workflows/install-walk.yml'
+permissions:
+  contents: read
+concurrency:
+  group: install-walk-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  walk:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build cctabs
+        shell: bash
+        run: cargo build -p cctabs --release
+      - name: Walk
+        shell: bash
+        timeout-minutes: 10
+        run: |
+          exe=cctabs; [ "$RUNNER_OS" = Windows ] && exe=cctabs.exe
+          CCTABS_WALK_BIN="$PWD/target/release/$exe" bash scripts/walk/walk.sh "$RUNNER_TEMP/walk"

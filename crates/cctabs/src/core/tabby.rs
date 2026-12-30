@@ -25,9 +25,8 @@ use crate::core::input_draft::{read_input_draft, DraftState, ScreenRow};
 use crate::core::plugin_request::{is_transient_curl_exit, plugin_timeout_sec, split_curl_output, CurlOutput, TabbyPluginRequestError};
 use crate::core::session_status::classify_terminal_buffer;
 use crate::core::tab_match::{match_tabs_by_name, normalize_tab_name};
-use crate::core::tabby_plugin_dir::TABBY_PLUGIN;
 use crate::core::claude_procs::run_ps;
-use crate::core::terminal::{js_truthy, run_captured};
+use crate::core::terminal::{js_truthy, run_captured, ASK_URL};
 use crate::types::{AllData, Block, SessionStatus, Workspace, WorkspaceData};
 
 /// JS number formatting: `30`, `1.5`, `NaN`.
@@ -73,14 +72,14 @@ impl fmt::Display for TabbyPluginUnreachableError {
             format!("cctabs Tabby plugin not reachable at http://{}:{}.", self.host, self.port),
             self.underlying.as_ref().map(|u| format!("  reason: {u}")).unwrap_or_default(),
             String::new(),
-            "Install + restart Tabby in one shot from inside a Tabby tab:".into(),
+            "Tabby needs the small cctabs plugin. Install it from inside a Tabby tab; it saves your tabs, restarts Tabby and brings them back:".into(),
             "  cctabs install-tabby-plugin".into(),
             String::new(),
             "Or do it by hand:".into(),
-            format!("  npm install --legacy-peer-deps --prefix \"$HOME/Library/Application Support/tabby/plugins\" {TABBY_PLUGIN}"),
-            "  # then quit Tabby (Cmd+Q) and reopen it.".into(),
+            "  Tabby -> Settings -> Plugins, search \"cctabs\", install, then quit Tabby and reopen it.".into(),
             String::new(),
-            "Verify with: cctabs doctor".into(),
+            "Check with: cctabs doctor".into(),
+            format!("Stuck? Ask at {ASK_URL}"),
         ];
         // `.filter(Boolean)`: every empty line goes, the blank separators included.
         let kept: Vec<&str> = lines.iter().map(|s| s.as_str()).filter(|s| !s.is_empty()).collect();
@@ -799,7 +798,7 @@ mod tests {
         assert_eq!(u.port, port);
         let msg = e.to_string();
         assert!(msg.starts_with(&format!("cctabs Tabby plugin not reachable at http://127.0.0.1:{port}.\n  reason: Checking the Tabby plugin: ")), "{msg}");
-        assert!(msg.ends_with("Verify with: cctabs doctor"));
+        assert!(msg.ends_with("Check with: cctabs doctor\nStuck? Ask at https://github.com/generativereality/cctabs/issues/new"));
         assert!(!msg.contains("\n\n"));
     }
 

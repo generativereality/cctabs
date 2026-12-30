@@ -13,13 +13,13 @@ use crate::commands::restart_tabby::{save_and_close, start_restart_worker, SaveA
 use crate::core::adapter::require_adapter;
 use crate::core::fleet_state::{PendingReason, RestartableApp};
 use crate::core::shell::platform_name;
-use crate::core::tabby_plugin_dir::{tabby_plugins_dir, TABBY_PLUGIN};
-use crate::core::terminal::{detect_terminal, KnownTerminal};
+use crate::core::tabby_plugin_dir::{install_without_npm, tabby_plugins_dir, TABBY_PLUGIN};
+use crate::core::terminal::{detect_terminal, get_tabby, tabby_plugin_responds, KnownTerminal, ASK_URL};
 use crate::log;
 
 pub const COMMAND: Command = Command {
     name: "install-tabby-plugin",
-    description: "Install the tabby-cctabs plugin via npm, then restart Tabby the way `cctabs restart-tabby` does: every session saved, Tabby quit and reopened, everything restored. Must be run from inside Tabby.",
+    description: "Install the tabby-cctabs plugin, then restart Tabby the way `cctabs restart-tabby` does: every session saved, Tabby quit and reopened, everything restored. Must be run from inside Tabby.",
     args: &[
         Arg::boolean("yes", "Skip the \"this will restart Tabby\" confirmation").short('y'),
         Arg::boolean("no-restart", "Install the plugin only; do not quit Tabby. You restart it yourself."),
@@ -39,13 +39,25 @@ fn npm_install_args(dir: &str) -> Vec<String> {
     ["install", "--legacy-peer-deps", "--silent", "--prefix", dir, TABBY_PLUGIN].iter().map(|s| s.to_string()).collect()
 }
 
+/// What is left for the person when cctabs does not restart Tabby itself. `session` is the Claude conversation this
+/// was run from, which ends when Tabby quits.
+fn reopen_tabby_lines(session: Option<&str>) -> Vec<String> {
+    let mut lines = vec!["One step left: quit Tabby and open it again. It loads new plugins only when it starts.".to_string()];
+    lines.push(match session {
+        Some(id) => format!("This conversation closes with it. To carry on, in the same folder: claude --resume {id}"),
+        None => "A Claude running in a tab closes with it. To carry on, in the same folder: claude --continue".into(),
+    });
+    lines.push("Then check with: cctabs doctor".into());
+    lines
+}
+
 fn run(ctx: &Ctx) -> anyhow::Result<()> {
     let yes = ctx.flag("yes");
     let no_restart = ctx.flag("no-restart");
 
     if detect_terminal() != KnownTerminal::Tabby {
         log::error("cctabs install-tabby-plugin must be run from inside a Tabby tab.");
-        log::info("Open Tabby (`brew install --cask tabby` if you need it) and run this there.");
+        log::info(format!("Open Tabby and run this there. No Tabby yet: {}.", get_tabby()));
         std::process::exit(1);
     }
 
@@ -72,17 +84,34 @@ fn run(ctx: &Ctx) -> anyhow::Result<()> {
         std::fs::write(&pkg_path, "{\"private\":true}\n")?;
     }
 
-    log::info(format!("Installing {TABBY_PLUGIN} from npm…"));
+    log::info(format!("Installing {TABBY_PLUGIN}…"));
     // stdio inherited, as the TS had it: npm's own output is what the person needs if it fails.
-    let status = Proc::new(npm_bin()).args(npm_install_args(&dir_text)).status().ok().and_then(|s| s.code());
-    if status != Some(0) {
-        log::error("npm install failed. Bail out before touching Tabby.");
-        std::process::exit(status.unwrap_or(1));
+    match Proc::new(npm_bin()).args(npm_install_args(&dir_text)).status() {
+        Ok(s) if s.success() => {}
+        Ok(s) => {
+            log::error("npm could not install the plugin (its message is above). Tabby was left alone.");
+            log::info(format!("Another way: Tabby -> Settings -> Plugins, search \"cctabs\". Stuck? Ask at {ASK_URL}"));
+            std::process::exit(s.code().unwrap_or(1));
+        }
+        // No npm here: cctabs itself needs none, and neither does Claude Code. The plugin is one file with no
+        // dependencies of its own, so cctabs fetches that release and checks it.
+        Err(_) => {
+            if let Err(e) = install_without_npm(&dir) {
+                log::error(format!("Could not install the plugin: {e:#}. Tabby was left alone."));
+                log::info(format!("Another way: Tabby -> Settings -> Plugins, search \"cctabs\". Stuck? Ask at {ASK_URL}"));
+                std::process::exit(1);
+            }
+        }
     }
     log::success("Plugin installed.");
 
-    if no_restart || !can_auto_restart {
-        log::info("Skipping restart. Quit and reopen Tabby manually, then run `cctabs doctor`.");
+    // The restart below asks the running plugin which tabs are open. On a first install there is none running yet:
+    // Tabby loads plugins only when it starts. It used to go on, and stop on "plugin not reachable, run
+    // `cctabs install-tabby-plugin`", the command that had just run.
+    if no_restart || !can_auto_restart || !tabby_plugin_responds() {
+        for line in reopen_tabby_lines(std::env::var("CLAUDE_CODE_SESSION_ID").ok().filter(|s| !s.is_empty()).as_deref()) {
+            log::info(line);
+        }
         return Ok(());
     }
 
@@ -114,6 +143,14 @@ mod tests {
             npm_install_args("/p"),
             ["install", "--legacy-peer-deps", "--silent", "--prefix", "/p", TABBY_PLUGIN]
         );
+    }
+
+    #[test]
+    fn a_first_install_says_what_is_left_and_how_to_get_the_conversation_back() {
+        let from_claude = reopen_tabby_lines(Some("abc-1")).join("\n");
+        assert!(from_claude.contains("quit Tabby and open it again"));
+        assert!(from_claude.contains("claude --resume abc-1"));
+        assert!(reopen_tabby_lines(None).join("\n").contains("claude --continue"));
     }
 
     #[test]

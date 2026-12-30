@@ -24,8 +24,7 @@ use crate::core::herdr::{herdr_bin, herdr_server_responds};
 use crate::core::herdr_app::{hc_bin, herdr_app_responds};
 use crate::core::orca::{orca_bin_path, orca_runtime_responds};
 use crate::core::shell::{find_git_bash, platform_name, resolve_tab_shell};
-use crate::core::tabby_plugin_dir::manual_install_snippet;
-use crate::core::terminal::{detect_terminal, resolve_terminal, run_captured, KnownTerminal, RunOutput};
+use crate::core::terminal::{detect_terminal, resolve_terminal, run_captured, KnownTerminal, RunOutput, ASK_URL};
 use crate::core::version_check::is_newer;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -239,14 +238,14 @@ fn check_tabby_plugin() -> CheckResult {
     if health.ok {
         return CheckResult::new(name, CheckStatus::Ok, Some(format!("{host}:{port}, version {}", health.version.as_deref().unwrap_or("unknown"))), None);
     }
-    let snippet = manual_install_snippet().unwrap_or_else(|e| e.to_string());
     CheckResult::new(
         name,
         CheckStatus::Fail,
         Some(format!("{host}:{port} unreachable ({})", health.error.as_deref().unwrap_or("unknown"))),
-        Some(format!(
-            "Run `cctabs install-tabby-plugin` from inside a Tabby tab — it npm-installs the plugin and reopens Tabby. Or do it by hand: `{snippet}`, then quit + reopen Tabby."
-        )),
+        Some(
+            "Run `cctabs install-tabby-plugin` from inside a Tabby tab. Or in Tabby: Settings → Plugins, search \"cctabs\", install, then quit Tabby and open it again."
+                .into(),
+        ),
     )
 }
 
@@ -639,6 +638,7 @@ fn run(ctx: &Ctx) -> anyhow::Result<()> {
     }
 
     if results.iter().any(|r| r.status == CheckStatus::Fail) {
+        println!("\nStuck? Paste this at {ASK_URL}");
         std::process::exit(1);
     }
     Ok(())
