@@ -6,7 +6,8 @@ import BenchCard from './BenchCard.vue'
 import HomeHeadline from './HomeHeadline.vue'
 import { MEASURED } from './bench.js'
 
-const INSTALL = '/plugin install cctabs@generativereality'
+// Claude Code takes one command at a time, so each has its own copy button.
+const INSTALL = ['/plugin marketplace add generativereality/plugins', '/plugin install cctabs@generativereality']
 const GITHUB = 'https://github.com/generativereality/cctabs'
 
 // Named here on purpose: the one place on this site that names other apps.
@@ -29,12 +30,12 @@ const COMMANDS = [
   ['cctabs restore', 'after a reboot: every tab back, named, in order'],
 ]
 
-const copied = ref(false)
-async function copy() {
+const copied = ref('')
+async function copy(command) {
   try {
-    await navigator.clipboard.writeText(INSTALL)
-    copied.value = true
-    setTimeout(() => (copied.value = false), 1400)
+    await navigator.clipboard.writeText(command)
+    copied.value = command
+    setTimeout(() => (copied.value = ''), 1400)
   } catch {}
 }
 
@@ -63,8 +64,8 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', openTable))
           <div id="get-started-in-60-seconds">
             <HomeHeadline />
             <p class="lede">So it can message them and hand out work. Your terminal and your tabs stay as they are, with no tmux and no dashboard. Works in Tabby, Orca, Herdr TUI and the Herdr app.</p>
-            <div class="term install"><span class="p">❯</span><code class="typed">{{ INSTALL }}</code><button type="button" class="copy" aria-live="polite" @click="copy">{{ copied ? 'copied' : 'copy' }}</button></div>
-            <p class="say">Inside Claude Code, after <code>/plugin marketplace add generativereality/plugins</code>. Or the program on its own: <code>curl -fsSL https://raw.githubusercontent.com/generativereality/cctabs/main/install.sh | bash</code>. <a href="/guide/getting-started">Getting started</a></p>
+            <div v-for="command in INSTALL" :key="command" class="term install"><span class="p">❯</span><code class="typed">{{ command }}</code><button type="button" class="copy" aria-live="polite" @click="copy(command)">{{ copied === command ? 'copied' : 'copy' }}</button></div>
+            <p class="say">Inside Claude Code, one at a time. Then ask Claude which tabs are open, and it sets up the rest with you. Or the program on its own: <code>curl -fsSL https://raw.githubusercontent.com/generativereality/cctabs/main/install.sh | bash</code>. <a href="/guide/getting-started">Getting started</a>, Windows included. Stuck? <a :href="`${GITHUB}/issues/new`">Ask here</a>.</p>
           </div>
           <BenchCard />
         </div>
@@ -100,7 +101,7 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', openTable))
             <div><h3>Built for 20+ sessions</h3><p>Around ten sessions you can still juggle by hand. Past that you need orchestration. cctabs names every tab, shows which sessions are busy and which are waiting for you, and lets Claude open, read and message the rest.</p></div>
             <div><h3>Restore after a restart</h3><p>Restart the computer and every tab comes back, named, in its original order, resumed where it left off. cctabs can also restart Tabby itself, or the whole fleet onto a new Claude Code version, without losing a conversation.</p></div>
             <div><h3>Any account, any backend, per tab</h3><p>Tabs a session spawns stay on its account, and resume finds each session under the account it belongs to. When one account runs out of quota, move the session to another account and pick it up there.</p></div>
-            <div><h3>Claude drives the tabs</h3><p>One plugin install gives Claude Code the CLI and a skill to use it. Claude checks what is already running, opens new tabs, starts sessions in them, reads their output and sends them work.</p></div>
+            <div><h3>Claude drives the tabs</h3><p>One plugin gives Claude Code the skill to use cctabs, and Claude installs the CLI the first time you ask for a tab. Claude checks what is already running, opens new tabs, starts sessions in them, reads their output and sends them work.</p></div>
             <div><h3>Claude Code and Codex CLI</h3><p>cctabs runs both, and one set of tabs can mix them. Colour the tabs, one colour per Claude account, or sort them by recent activity.</p></div>
             <div><h3>macOS, Windows and Linux</h3><p>Tested on macOS and Windows 11. On Linux it is tested in Herdr TUI and the Herdr app; Tabby and Orca haven't been tried there yet.</p></div>
           </div>
