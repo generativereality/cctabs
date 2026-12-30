@@ -9,22 +9,19 @@ The included skill lets Claude Code call `cctabs` itself — checking what sessi
 
 ## Install
 
-Run these slash commands inside a [Claude Code](https://claude.ai/code) session:
+In [Claude Code](https://claude.ai/code):
 
 ```
-❯ /plugin marketplace add generativereality/plugins
-  ⎿  Successfully added marketplace: generativereality
-
-❯ /plugin install cctabs@generativereality
-  ⎿  ✓ Installed cctabs. Run /reload-plugins to activate.
-
-❯ /reload-plugins
-  ⎿  Reloaded: 1 plugin · 0 skills · 5 agents · 0 hooks · 0 plugin MCP servers · 0 plugin LSP servers
+/plugin marketplace add generativereality/plugins
+/plugin install cctabs@generativereality
+/reload-plugins
 ```
 
-> **Note:** These are Claude Code slash commands, not shell commands. Type them at the `❯` prompt inside a Claude Code session.
+They are typed at Claude Code's `❯` prompt, one at a time, not in a shell.
 
-This installs both the `cctabs` CLI and the skill. Updates are delivered via the plugin — run `/plugin update cctabs` to get the latest.
+The plugin teaches Claude to use cctabs. The `cctabs` program itself is installed the first time you ask for a tab: Claude notices it is missing and asks you first. In Tabby, one small plugin follows; [Getting started](./getting-started.md) has the whole way through.
+
+The two update separately: `/plugin update cctabs@generativereality` for what Claude knows, and the command cctabs names when a newer program is out.
 
 ## What Claude can do with it
 

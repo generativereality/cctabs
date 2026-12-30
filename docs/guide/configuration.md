@@ -14,7 +14,7 @@ Created automatically on first run of `cctabs config`.
 ```toml
 [claude]
 # Extra flags passed to every `claude` invocation.
-flags = ["--allow-dangerously-skip-permissions"]
+# flags = ["--model", "sonnet"]
 
 [defaults]
 # Default workspace to open new sessions in. Inert on Tabby, which has no
@@ -29,7 +29,7 @@ flags = ["--allow-dangerously-skip-permissions"]
 
 Flags appended to every `claude` command launched by `cctabs new`, `cctabs resume`, and `cctabs fork`.
 
-The default config ships with `--allow-dangerously-skip-permissions` enabled — remove it if you prefer manual permission prompts.
+Without a `flags` line, cctabs adds `--allow-dangerously-skip-permissions` if you have already accepted Bypass Permissions mode in Claude Code, so that a tab can be switched to it, and nothing otherwise. Set `flags = []` to never add it.
 
 Other examples:
 

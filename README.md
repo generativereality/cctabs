@@ -47,30 +47,37 @@ The killer feature: **Claude can run cctabs itself.** Install the skill and your
 
 ## Install
 
-**As a Claude Code plugin** (recommended — installs the CLI + skill in one step):
-
-Run these slash commands inside a [Claude Code](https://claude.ai/code) session:
+**As a Claude Code plugin** (recommended). In [Claude Code](https://claude.ai/code):
 
 ```
-❯ /plugin marketplace add generativereality/plugins
-  ⎿  Successfully added marketplace: generativereality
-
-❯ /plugin install cctabs@generativereality
-  ⎿  ✓ Installed cctabs. Run /reload-plugins to activate.
-
-❯ /reload-plugins
-  ⎿  Reloaded: 1 plugin · 0 skills · 5 agents · 0 hooks · 0 plugin MCP servers · 0 plugin LSP servers
+/plugin marketplace add generativereality/plugins
+/plugin install cctabs@generativereality
+/reload-plugins
 ```
 
-> **Note:** These are Claude Code slash commands, not shell commands. Type them at the `❯` prompt inside a Claude Code session.
+They are typed at Claude Code's `❯` prompt, one at a time, not in a shell.
 
-**The CLI alone** (no Claude Code skill). On macOS and Linux:
+Then ask Claude, in a terminal cctabs supports: *"With cctabs, which tabs do I have open?"* The plugin is what teaches Claude to use cctabs. The `cctabs` program itself comes next: Claude notices it is missing, asks you, and installs it.
+
+**In Tabby there is one more step**, once: a small plugin inside Tabby that cctabs talks to. Claude asks about that too, or run `cctabs install-tabby-plugin` in a Tabby tab. Then quit Tabby and open it again, because it loads new plugins only when it starts. That closes the Claude you were talking to; `claude --continue` in the same folder picks the conversation up again. Orca, Herdr TUI and the Herdr app need nothing installed.
+
+**It works when** Claude answers that question with your tabs. Now try: *"Open a tab called tests and ask it to run the tests."*
+
+**Stuck?** `cctabs doctor` checks the setup and says what is missing. If that doesn't settle it, [ask here](https://github.com/generativereality/cctabs/issues/new): any question is fine, and what your screen said is enough.
+
+**The program alone** (without teaching Claude to use it). On macOS and Linux:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/generativereality/cctabs/main/install.sh | bash
 ```
 
-On Windows, download `cctabs-win32-x64.zip` (or `-arm64`) from [Releases](https://github.com/generativereality/cctabs/releases) and put the `cctabs.exe` inside it on your PATH. If you already use npm, `npm install -g @generativereality/cctabs` installs the same program on any of the three.
+On Windows 11, in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/generativereality/cctabs/main/install.ps1 | iex
+```
+
+Both put `cctabs` in `~/.local/bin` and say what to do if your shell doesn't look there. If you already use npm, `npm install -g @generativereality/cctabs` installs the same program on any of the three.
 
 **Skill only** (if you already have the CLI installed):
 
@@ -83,8 +90,6 @@ curl -fsSL https://codeload.github.com/generativereality/cctabs/tar.gz/main \
 That fetches the whole skill directory: `SKILL.md` plus the `references/` files it points to.
 
 **Requirements:** [Tabby](https://tabby.sh), [Orca](https://onorca.dev), [Herdr TUI](https://herdr.dev/tui) or the [Herdr app](https://herdr.dev) · macOS, Linux or Windows 11
-
-**One-time (Tabby):** install the companion plugin — run `cctabs install-tabby-plugin` from inside a Tabby tab, then restart Tabby. Orca, Herdr TUI and the Herdr app need nothing installed.
 
 **Using auto mode?** Allow cctabs, so Claude can open and drive tabs without each command being judged: add `"Bash(cctabs:*)"` to `permissions.allow` in your project's `.claude/settings.json` (or `~/.claude/settings.json` for every project). The skill tells Claude to run each `cctabs` command as its own Bash call, which is what the rule matches; a command chained to `cd` or `echo` falls to auto mode's classifier, which can refuse to open a tab.
 
@@ -283,8 +288,10 @@ command session can still `cctabs send` to one, which wakes it.
 # ~/.config/cctabs/config.toml
 
 [claude]
-# Flags passed to every claude invocation
-flags = ["--allow-dangerously-skip-permissions"]
+# Flags passed to every claude invocation. Leave this out and cctabs adds only
+# --allow-dangerously-skip-permissions, and only if you have already accepted
+# Bypass Permissions mode in Claude Code.
+# flags = ["--model", "sonnet"]
 
 [defaults]
 # Default workspace for new sessions (inert on Tabby, which has no workspaces)
@@ -360,7 +367,7 @@ The list of tabs is saved first, and cctabs prints the `restore` command that us
 | Ghostty | Planned |
 | Warp | Planned |
 
-Tabby is supported via a small companion plugin that exposes a localhost HTTP API the cctabs CLI talks to — install with `cctabs install-tabby-plugin`. Orca and both Herdrs are driven through the CLIs they ship (`orca`, `herdr`, `hc`), so they need nothing extra. Outside a Herdr pane, cctabs talks to Herdr's default session, or the one `HERDR_SESSION` names. Other terminals will follow as adapters — PRs welcome.
+Tabby is supported via a small companion plugin that exposes a localhost HTTP API the cctabs CLI talks to — install with `cctabs install-tabby-plugin` (npm is not needed). Orca and both Herdrs are driven through the CLIs they ship (`orca`, `herdr`, `hc`), so they need nothing extra. Outside a Herdr pane, cctabs talks to Herdr's default session, or the one `HERDR_SESSION` names. Other terminals will follow as adapters — PRs welcome.
 
 **Wave Terminal was supported through 0.4.x and is not supported from 0.5.0 on.** It had reached the point where tabs would open but the Claude session inside them often never started. Running cctabs under Wave now exits with a message pointing at Tabby. Nothing is lost in the move: Claude sessions live in `~/.claude/projects`, not in the terminal, so once Tabby and its plugin are installed, `cctabs restore` reopens them by name.
 

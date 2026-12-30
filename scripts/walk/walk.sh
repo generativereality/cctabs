@@ -34,8 +34,6 @@ d.update(hasCompletedOnboarding=True, theme="dark", lastOnboardingVersion="99.0.
 d.setdefault("projects", {})["$WALK_PROJECT"] = {"hasTrustDialogAccepted": True}
 json.dump(d, open(f, "w"))
 P
-# What the README tells people who use auto mode to add.
-[ -f "$HOME/.claude/settings.json" ] || { mkdir -p "$HOME/.claude"; echo '{"permissions":{"allow":["Bash(cctabs:*)"]}}' > "$HOME/.claude/settings.json"; }
 run claude --version
 say "npm here: $(command -v npm || echo none)"
 
@@ -84,6 +82,15 @@ say "and with npm: the command the message above names, on a first install"; run
 nohup "$TABBY" > "$OUT/tabby.log" 2>&1 &
 for _ in $(seq 1 40); do curl -fsS --max-time 2 http://127.0.0.1:3300/api/health 2>/dev/null && break; sleep 2; done
 run cctabs doctor
+
+# What the README tells people who use auto mode to add.
+$PY - <<P
+import json, os
+f = os.path.join(os.path.expanduser("~"), ".claude", "settings.json")
+d = json.load(open(f)) if os.path.exists(f) else {}
+d.setdefault("permissions", {}).setdefault("allow", []).append("Bash(cctabs:*)")
+json.dump(d, open(f, "w"))
+P
 
 say "STEP 4: cctabs new, ON THE DEFAULTS"
 run cctabs new first "$WALK_PROJECT" --prompt "SAY-HELLO"

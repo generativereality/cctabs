@@ -5,6 +5,8 @@ description: Diagnosing common cctabs failure modes — plugin reachability, PAT
 
 # Troubleshooting
 
+Start with `cctabs doctor`, run in the tab where it goes wrong: it checks the setup and says what is missing. If you are still stuck, [ask here](https://github.com/generativereality/cctabs/issues/new). Any question is fine, and what your screen said is enough.
+
 ## cctabs exits with "no longer supports Wave Terminal"
 
 Wave Terminal was a supported backend through 0.4.x. **Support was withdrawn in
@@ -40,7 +42,21 @@ database bug, that flag is gone too; it only ever repaired Wave's SQLite
 database. The SQL for a manual repair is preserved in the 0.4.x docs history
 and in `notes/waveterm-blockslist-orphan-tabid.md` in the repo.
 
-## Tabby: `cctabs sessions` exits with "Tabby plugin GET /api/tabs failed"
+## `cctabs` is not found
+
+The program is in `~/.local/bin`, and your shell doesn't look there yet. On macOS, run this and open a new tab:
+
+```bash
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
+```
+
+On Windows the install script adds the folder for you, but a terminal that was already open doesn't know: quit it and open it again. If you only installed the Claude Code plugin, the program isn't there yet. Ask Claude for a tab, or use the [install script](./getting-started.md#the-program-on-its-own).
+
+## A new tab stops on "Bypass Permissions mode"
+
+Up to 0.11.2, cctabs started Claude with a flag that brings up this question once on every computer. Later versions don't, unless you have accepted that mode yourself. To stop it on an older version, run `cctabs config`, which prints where your settings file is, and set `flags = []` under `[claude]` in it.
+
+## Tabby: "cctabs Tabby plugin not reachable"
 
 `cctabs` running in Tabby talks to the
 [`tabby-cctabs`](https://www.npmjs.com/package/tabby-cctabs)
@@ -50,12 +66,10 @@ running, every cctabs command fails.
 Checks, in order:
 
 1. **Is the plugin installed?**
-   Tabby → **Settings → Plugins**. You should see "cctabs" in the installed
-   list. If not, install it from the plugin manager (search "cctabs") or
-   sideload — see
-   [`tabby-plugin/README.md`](https://github.com/generativereality/cctabs/tree/main/tabby-plugin).
-2. **Is Tabby actually running?** The plugin's HTTP server only runs while
-   Tabby itself is open.
+   Tabby → **Settings → Plugins** lists it as "cctabs". If it isn't there, search for
+   it and install it, or run `cctabs install-tabby-plugin` in a Tabby tab.
+2. **Have you quit and reopened Tabby since?** Tabby loads a new plugin only when it
+   starts, and the plugin answers only while Tabby is open.
 3. **Is the port reachable?**
    ```bash
    curl -sS http://127.0.0.1:3300/api/health

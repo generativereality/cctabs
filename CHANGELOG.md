@@ -5,6 +5,12 @@ page lives at [cctabs.com/changelog](https://cctabs.com/changelog).
 
 ## Unreleased
 
+- **The first tab no longer stops on Claude's *Bypass Permissions* warning.** On the defaults, cctabs started Claude with `--allow-dangerously-skip-permissions`. On a computer where that mode had never been accepted, the first `cctabs new` opened on the warning and its prompt was not sent. cctabs now adds the flag only if you have accepted the mode in Claude Code. A `flags` line in your config decides as before.
+- **`cctabs install-tabby-plugin` works without npm.** It downloads the same plugin release, checks it and puts it in place. With npm nothing changes.
+- **On a first install it says what comes next** (quit Tabby and open it again, and how to get your Claude conversation back). It used to stop with *plugin not reachable* and name the command you had just run.
+- **An install script for Windows:** `irm https://raw.githubusercontent.com/generativereality/cctabs/main/install.ps1 | iex` in PowerShell. `install.sh` starts it when run in Git Bash.
+- `install.sh` gives the line that puts cctabs on your PATH when it isn't there, and lists the Herdr app.
+- The messages for a missing Tabby plugin and an unsupported terminal no longer give Mac instructions on Windows, and say where to ask when you are stuck.
 - **`restart-app` and `prepare-reboot` no longer stop on a dead tab.** One tab whose program had ended was enough to refuse the whole restart. Such a tab is now saved with the newest conversation of its name and comes back with the others. If that conversation is open in another tab, or no conversation has the name, the tab is left out and named. This needs the `tabby-cctabs` plugin 0.2.2; with an older one the restart still stops, and says which tab it is about and what to do.
 - **A restart no longer ends your loops without a word.** A `/loop` that sets its own pace waits on a timer that `claude --resume` does not bring back. `restart-app`, `prepare-reboot`, `install-tabby-plugin` and `restart` now name every tab with such a timer before anything is closed. When the tabs are back, cctabs asks each one to set the same timer again and reports the new time, or that the loop has stopped. It takes one short turn per tab. A tab waiting on a timer is never brought back suspended because of its age.
 
