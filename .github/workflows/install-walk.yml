@@ -10,6 +10,7 @@ on:
       - 'scripts/walk/**'
       - 'crates/cctabs/src/core/config.rs'
       - 'crates/cctabs/src/core/open_session.rs'
+      - 'crates/cctabs/src/core/session_rows.rs'
       - 'crates/cctabs/src/core/tabby_plugin_dir.rs'
       - 'crates/cctabs/src/commands/install_tabby_plugin.rs'
       - '.github/workflows/install-walk.yml'

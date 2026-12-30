@@ -10,6 +10,9 @@ page lives at [cctabs.com/changelog](https://cctabs.com/changelog).
 - **On a first install it says what comes next** (quit Tabby and open it again, and how to get your Claude conversation back). It used to stop with *plugin not reachable* and name the command you had just run.
 - **An install script for Windows:** `irm https://raw.githubusercontent.com/generativereality/cctabs/main/install.ps1 | iex` in PowerShell. `install.sh` starts it when run in Git Bash.
 - `install.sh` gives the line that puts cctabs on your PATH when it isn't there, and lists the Herdr app.
+- **`cctabs sessions` no longer calls a finished tab active because of an old screen.** Tabby on Windows can keep the last mid-turn screen of a tab nobody has opened, so it read as working for good. If Claude Code itself says that session is idle, cctabs now says so too, and `suspend` no longer refuses such a tab.
+- `cctabs key` no longer takes a `>` at the end of an option (`Use Vec<T>`) for the cursor. It could miscount the way to the option you named, and then press nothing.
+- Claude's suggested next message keeps its spaces in `sessions` and `scrollback`.
 - `cctabs sessions` says when a question is waiting in a tab, such as Claude's welcome screens. Such a tab only read as *idle* before.
 - The messages for a missing Tabby plugin and an unsupported terminal no longer give Mac instructions on Windows, and say where to ask when you are stuck.
 - **`restart-app` and `prepare-reboot` no longer stop on a dead tab.** One tab whose program had ended was enough to refuse the whole restart. Such a tab is now saved with the newest conversation of its name and comes back with the others. If that conversation is open in another tab, or no conversation has the name, the tab is left out and named. This needs the `tabby-cctabs` plugin 0.2.2; with an older one the restart still stops, and says which tab it is about and what to do.

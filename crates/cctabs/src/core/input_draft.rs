@@ -107,10 +107,23 @@ fn sorted_dim(row: &ScreenRow) -> Vec<(usize, usize)> {
     d
 }
 
-/// `text`'s dim ranges, joined.
+/// `text`'s dim ranges, joined. Claude can draw the spaces between dim words as cursor moves, which leaves them out of
+/// the ranges, so a gap that holds only spaces is kept.
 fn dim_text(row: &ScreenRow) -> String {
     let u: Vec<u16> = row.text.encode_utf16().collect();
-    sorted_dim(row).into_iter().map(|(s, e)| slice16(&u, s, e)).collect()
+    let mut out = String::new();
+    let mut at = None;
+    for (s, e) in sorted_dim(row) {
+        if let Some(at) = at.filter(|&at| at < s) {
+            let gap = slice16(&u, at, s);
+            if gap.trim().is_empty() {
+                out.push_str(&gap);
+            }
+        }
+        out.push_str(&slice16(&u, s, e));
+        at = Some(e);
+    }
+    out
 }
 
 /// `text` with its dim ranges removed.
@@ -305,6 +318,17 @@ mod tests {
         let r = rule_line();
         let s = screen(&[" ▐▛███▛█   Claude Code", &r, "❯ {Try \"refactor <filepath>\"}", &r, FOOTER[0], FOOTER[1]]);
         assert_eq!(read_input_draft(&s), empty());
+    }
+
+    #[test]
+    fn a_suggestion_keeps_the_spaces_between_its_dim_words() {
+        let r = rule_line();
+        let suggested = |s: &str| DraftState::Empty { suggestion: Some(s.into()) };
+        assert_eq!(read_input_draft(&screen(&[&r, "❯ {ok} {run} {the tests}", &r])), suggested("ok run the tests"));
+        // The stock hint drawn that way is still the stock hint.
+        assert_eq!(read_input_draft(&screen(&[&r, "❯ {Try} {\"refactor} {<filepath>\"}", &r])), empty());
+        let typed = DraftState::Draft { text: "ok".into(), suggestion: Some("run the tests".into()) };
+        assert_eq!(read_input_draft(&screen(&[&r, "❯ ok {run} {the} {tests}", &r])), typed);
     }
 
     #[test]

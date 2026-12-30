@@ -5,12 +5,13 @@ use std::collections::HashMap;
 use serde::{Serialize, Serializer};
 
 use crate::core::adapter::{AdapterMethod, TerminalAdapter};
-use crate::core::claude_procs::{live_session_of, match_tabs_to_claude, registered_session_of, ProcMatchVia, ProcRow, ProcTab};
+use crate::core::claude_procs::{live_session_of, match_tabs_to_claude, registered_idle, registered_session_of, ProcMatchVia, ProcRow, ProcTab};
 use crate::core::codex::Engine;
 use crate::core::codex_sessions::{codex_resume_id, match_codex_tabs, read_codex_sessions, CodexSession};
 use crate::core::config_dirs::ConfigDirScope;
 use crate::core::context_usage::{claude_context_usage, codex_context_usage, ContextUsage};
 use crate::core::input_draft::DraftState;
+use crate::core::restore_age::now_ms;
 use crate::core::session::resolve_tab_session;
 use crate::core::session_dir::session_dir_from_transcript;
 use crate::core::session_lookup::{classify_session_lookup, SessionLookup};
@@ -178,7 +179,8 @@ fn title_overruled(by_title: Option<&str>, exact: Option<&str>) -> bool {
 /// `proc_rows` is the process table, or `None` when there is none to read (then no argv fallback happens and no pids
 /// are reported — the transcript answers alone, exactly as before).
 pub fn collect_session_rows(adapter: &dyn TerminalAdapter, proc_rows: Option<&[ProcRow]>) -> anyhow::Result<Vec<WorkspaceRow>> {
-    collect_session_rows_with(adapter, proc_rows, &read_codex_sessions(None), &|pid| registered_session_of(pid, None))
+    let says_idle = |pid| registered_idle(pid, None, now_ms());
+    collect_session_rows_with(adapter, proc_rows, &read_codex_sessions(None), &|pid| registered_session_of(pid, None), &says_idle)
 }
 
 pub(crate) fn collect_session_rows_with(
@@ -186,6 +188,7 @@ pub(crate) fn collect_session_rows_with(
     proc_rows: Option<&[ProcRow]>,
     codex_sessions: &[CodexSession],
     registered: &dyn Fn(u32) -> Option<String>,
+    says_idle: &dyn Fn(u32) -> bool,
 ) -> anyhow::Result<Vec<WorkspaceRow>> {
     let data = adapter.get_all_data()?;
     let (tabs_by_id, tab_names) = (&data.tabs_by_id, &data.tab_names);
@@ -257,7 +260,14 @@ pub(crate) fn collect_session_rows_with(
                     }
                 }
             }
-            let on_screen = classify_terminal_buffer(&buffer);
+            // A tab nobody has shown can keep its last mid-turn screen for good (Tabby on Windows). The Claude under
+            // the tab's own shell knows better.
+            let settled = engine == Engine::Claude
+                && procs_by_tab.get(tab_id).is_some_and(|tp| tp.via == ProcMatchVia::ShellPid && says_idle(tp.proc.pid));
+            let on_screen = match classify_terminal_buffer(&buffer) {
+                SessionStatus::Active if settled => SessionStatus::Idle,
+                s => s,
+            };
             // The registry/process verdict wins. A marker on screen that they contradict is a stale screen: the tab
             // is the shell it now is.
             let status = if susp.is_some() {
@@ -456,7 +466,7 @@ mod tests {
             ..ScreenAdapter::scrollback(">_ OpenAI Codex\n• Working (1s • esc to interrupt)")
         };
         let rows = [ProcRow { pid: 10, ppid: 1, command: format!("codex resume {A}"), ..Default::default() }];
-        let ws = collect_session_rows_with(&adapter, Some(&rows), &[], &|_| None).unwrap();
+        let ws = collect_session_rows_with(&adapter, Some(&rows), &[], &|_| None, &|_| false).unwrap();
         assert_eq!(ws[0].sessions[0].engine, Some(Engine::Codex));
         assert_eq!(ws[0].sessions[0].status, "idle");
     }
@@ -495,7 +505,7 @@ mod tests {
             21 => Some(B.to_string()),
             _ => None,
         };
-        let ws = collect_session_rows_with(&adapter, Some(&rows), &[], &reg).unwrap();
+        let ws = collect_session_rows_with(&adapter, Some(&rows), &[], &reg, &|_| false).unwrap();
         let ids: Vec<_> = ws[0].sessions.iter().map(|s| (s.session_id.as_deref(), s.session_source)).collect();
         assert_eq!(ids, vec![(Some(A), Some(SessionSource::Registry)), (Some(B), Some(SessionSource::Registry))]);
         // The search by title finds the newest of the two, B, for both tabs.
@@ -503,6 +513,16 @@ mod tests {
         assert!(!title_overruled(Some(B), Some(B)));
         assert!(!title_overruled(Some(B), None));
         assert!(!title_overruled(None, Some(A)));
+    }
+
+    #[test]
+    fn a_stale_mid_turn_screen_gives_way_to_a_claude_that_says_it_is_idle() {
+        isolate_state();
+        let adapter = ScreenAdapter { data: Some(same_name_fleet()), ..ScreenAdapter::scrollback("❯ hello ✻ Thundering… · esc to interrupt") };
+        let row = |pid, ppid, command: &str| ProcRow { pid, ppid, command: command.into(), ..Default::default() };
+        let rows = [row(10, 1, "-zsh"), row(11, 10, "claude --name three"), row(20, 1, "-zsh"), row(21, 20, "claude --name three")];
+        let ws = collect_session_rows_with(&adapter, Some(&rows), &[], &|_| None, &|pid| pid == 11).unwrap();
+        assert_eq!(ws[0].sessions.iter().map(|s| s.status.as_str()).collect::<Vec<_>>(), vec!["idle", "active"]);
     }
 
     #[test]

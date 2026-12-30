@@ -46,8 +46,18 @@ pub fn squash(s: &str) -> String {
 /// The footer every Claude Code selection menu draws.
 const FOOTER: &str = r"(?i)Entertoselect|Entertoconfirm|Esctocancel";
 
-fn ends_with_cursor(s: &[char]) -> bool {
-    matches!(s.last(), Some('❯') | Some('›') | Some('>'))
+/// The marks that can be the cursor in this menu. A plain `>` is one only where no ❯ or › is drawn: beside those it is
+/// text, such as the end of an option called `Use <T>`.
+fn cursor_marks(menu: &[char]) -> &'static [char] {
+    if menu.iter().any(|c| matches!(c, '❯' | '›')) {
+        &['❯', '›']
+    } else {
+        &['>']
+    }
+}
+
+fn ends_with_cursor(s: &[char], marks: &[char]) -> bool {
+    s.last().is_some_and(|c| marks.contains(c))
 }
 
 /// One lowercase char per char, so indices stay in place.
@@ -120,6 +130,7 @@ fn read_menu_at(fc: &[char], start: usize, q_len: usize, footers: &[usize], last
         return read_unnumbered(fc, from_q, end);
     }
 
+    let marks = cursor_marks(region);
     let mut menu = Menu::default();
     for i in 0..found.len() {
         let (n, at, after) = found[i];
@@ -130,12 +141,12 @@ fn read_menu_at(fc: &[char], start: usize, q_len: usize, footers: &[usize], last
             .filter(|c| !matches!(c, '─' | '━' | '│' | '┃' | '╭' | '╮' | '╰' | '╯' | '┌' | '┐' | '└' | '┘'))
             .collect();
         // The next option's cursor mark sits at the end of this one's text.
-        if ends_with_cursor(&text) && i + 1 < found.len() {
+        if ends_with_cursor(&text, marks) && i + 1 < found.len() {
             text.pop();
             menu.cursor = Some(found[i + 1].0);
         }
         menu.options.push(MenuOption { n, text: text.into_iter().collect() });
-        if ends_with_cursor(&region[..at]) && menu.cursor.is_none() && i == 0 {
+        if ends_with_cursor(&region[..at], marks) && menu.cursor.is_none() && i == 0 {
             menu.cursor = Some(n);
         }
     }
@@ -284,6 +295,17 @@ Entertoselect·↑/↓tonavigate·Esctocancel
         let m = read_menu(&moved, Q).unwrap();
         assert_eq!(m.cursor, Some(2));
         assert!(!m.options[0].text.ends_with('❯'));
+    }
+
+    #[test]
+    fn a_greater_than_sign_at_the_end_of_an_option_is_not_the_cursor() {
+        let m = read_menu("Which type?\n❯ 1. Use Vec<T>\n2. Use Box<T>\n3. Neither\nEnter to select", "Which type?").unwrap();
+        assert_eq!(m.cursor, Some(1));
+        assert_eq!(m.options[0].text, "UseVec<T>");
+        assert_eq!(m.options[1].text, "UseBox<T>");
+        // Where the terminal has no ❯, `>` is the cursor.
+        let plain = read_menu("Which type?\n  1. Red\n> 2. Green\nEnter to select", "Which type?").unwrap();
+        assert_eq!((plain.cursor, plain.options[0].text.as_str()), (Some(2), "Red"));
     }
 
     #[test]
