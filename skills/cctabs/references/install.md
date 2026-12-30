@@ -20,10 +20,14 @@ cctabs is one native program, written in Rust: nothing else needs to be installe
   curl -fsSL https://raw.githubusercontent.com/generativereality/cctabs/main/install.sh | bash
   ```
 
-- **Windows:** `npm install -g @generativereality/cctabs` if the user has npm. Otherwise the zip from the latest release, `cctabs-win32-x64.zip` or `cctabs-win32-arm64.zip` (by `$env:PROCESSOR_ARCHITECTURE`), from https://github.com/generativereality/cctabs/releases/latest, holds the one `cctabs.exe`: unpack it into a folder of the user's choosing and tell them to add that folder to PATH.
+- **Windows:** the install script, which puts `cctabs.exe` in `~\.local\bin` and adds that folder to the user's PATH if it is missing (say so when you ask):
+
+  ```bash
+  powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/generativereality/cctabs/main/install.ps1 | iex"
+  ```
 - **Any platform, if the user prefers npm:** `npm install -g @generativereality/cctabs` installs the same program.
 
-Do not modify PATH or npm configuration yourself.
+The scripts end by saying whether the user's shell can find `cctabs`. Pass that line on, and until a new tab is open call it by its full path, `~/.local/bin/cctabs`. Do not modify PATH or npm configuration yourself.
 
 ### Check the installed version isn't stale
 
@@ -55,9 +59,11 @@ Install + restart Tabby in one shot from inside a Tabby tab:
 
 When you see that error, ask the user once:
 
-> *"You're in Tabby and the cctabs plugin isn't installed. I can `cctabs install-tabby-plugin --yes`: it installs the plugin, saves every open session, closes the tabs, restarts Tabby and restores them all in a new tab. OK?"*
+> *"You're in Tabby and the cctabs plugin isn't installed. I can install it with `cctabs install-tabby-plugin`. Then you quit Tabby and open it again, which closes this conversation; I'll give you the line that brings it back. OK?"*
 
-On approval, run `cctabs install-tabby-plugin --yes`. **Your current turn ends when Tabby quits**; this session comes back with the rest. `--no-restart` installs only, for a user who will restart Tabby themselves.
+On approval, run `cctabs install-tabby-plugin --yes`. **On a first install it can't restart Tabby**: it would have to ask the plugin about the open tabs, and Tabby hasn't loaded it yet. It prints what is left, with the `claude --resume <id>` for this conversation: give the user both lines and stop there. When an older plugin is already running (an update), it saves every session, restarts Tabby and restores them, and **your current turn ends when Tabby quits**.
+
+Still stuck after `cctabs doctor`? Point the user at https://github.com/generativereality/cctabs/issues/new
 
 `cctabs doctor` is also available for a deliberate environment check: it reports the detected terminal (and how it was detected), whether a login+interactive shell can find `cctabs`, and — on Tabby — whether the cctabs plugin answers its localhost health endpoint. Useful if something feels off, but **not required as a preflight** since every command fails loudly on its own.
 
@@ -74,8 +80,9 @@ cctabs install-tabby-plugin --yes
 ```
 
 What it does, in order:
-1. `npm install --legacy-peer-deps --prefix <tabby-plugins-dir> tabby-cctabs@0.2.2`
-2. The same controlled restart as `cctabs restart-app`: saves every open session, closes the
+1. `npm install --legacy-peer-deps --prefix <tabby-plugins-dir> tabby-cctabs@0.2.2`, or without npm the same release
+   downloaded from npm's registry, checked and unpacked there.
+2. If the plugin was already running, the same controlled restart as `cctabs restart-app`: saves every open session, closes the
    other tabs, quits and reopens Tabby, and restores everything in a new tab — this session
    included. See [restore-and-restart.md](restore-and-restart.md#restarting-tabby-or-the-computer).
 
@@ -87,9 +94,7 @@ If it fails, it says why and leaves Tabby alone. `--legacy-peer-deps` is what it
 
 ### Alternative: install via Tabby's GUI
 
-This is the one place cctabs uses npm itself: the Tabby plugin is a JavaScript package that runs inside Tabby. Without npm on the machine, use the GUI install below.
-
-If the user prefers, or has no npm, point them at Tabby → **Settings → Plugins**, search "cctabs", click install, then quit + reopen Tabby. Same end state.
+If the user prefers, point them at Tabby → **Settings → Plugins**, search "cctabs", click install, then quit + reopen Tabby. Same end state.
 
 Do not assume an unfamiliar terminal means cctabs is unusable — check `cctabs doctor` first, and note that over SSH the detection falls back to probing the Tabby plugin.
 

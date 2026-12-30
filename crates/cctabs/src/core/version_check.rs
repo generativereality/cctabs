@@ -73,14 +73,14 @@ pub fn outdated_banner(update: Option<&UpdateInfo>, how: &str) -> Option<String>
 }
 
 /// How to update this copy of cctabs, by where it was installed from. Pure. npm is only one of the ways in: a copy
-/// inside a `node_modules` folder came from npm and updates with npm; any other copy came from the install script
-/// (macOS, Linux) or a download from Releases (Windows), and is updated the same way, never by pointing at npm.
+/// inside a `node_modules` folder came from npm and updates with npm; any other copy is updated by
+/// the install script for its system, never by pointing at npm.
 pub fn how_to_update(exe: Option<&std::path::Path>, windows: bool, pkg_name: &str) -> String {
     let from_npm = exe.is_some_and(|p| p.components().any(|c| c.as_os_str() == "node_modules"));
     if from_npm {
         format!("run: npm install -g {pkg_name}@latest")
     } else if windows {
-        "get the new cctabs.exe from the zip at https://github.com/generativereality/cctabs/releases/latest".to_string()
+        "run: powershell -NoProfile -ExecutionPolicy Bypass -Command \"irm https://raw.githubusercontent.com/generativereality/cctabs/main/install.ps1 | iex\"".to_string()
     } else {
         "run: curl -fsSL https://raw.githubusercontent.com/generativereality/cctabs/main/install.sh | bash".to_string()
     }
@@ -294,7 +294,7 @@ mod tests {
         let s = how_to_update(Some(script), false, PACKAGE_NAME);
         assert!(s.contains("install.sh") && !s.contains("npm"), "{s}");
         let d = how_to_update(Some(download), true, PACKAGE_NAME);
-        assert!(d.contains("/releases/latest") && !d.contains("npm"), "{d}");
+        assert!(d.contains("install.ps1") && !d.contains("npm"), "{d}");
         assert!(how_to_update(None, false, PACKAGE_NAME).contains("install.sh"));
     }
     #[test]

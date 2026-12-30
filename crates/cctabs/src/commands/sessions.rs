@@ -5,7 +5,7 @@
 use crate::cli::{Arg, Command, Ctx};
 use crate::core::adapter::{require_adapter, AdapterMethod};
 use crate::core::claude_procs::{read_process_table, ProcTab};
-use crate::core::codex::codex_status;
+use crate::core::codex::{codex_status, strip_ws};
 use crate::core::codex_sessions::{match_codex_tabs, read_codex_sessions};
 use crate::core::context_usage::{context_by_tab, context_of_session, format_context};
 use crate::core::draft_guard::draft_preview;
@@ -71,6 +71,15 @@ fn draft_line(draft: &DraftState) -> Option<String> {
 /// The last non-blank line of a buffer, trimmed, cut to 80 (UTF-16) characters.
 fn last_line(buffer: &str) -> String {
     buffer.split('\n').map(js_trim).filter(|l| !l.is_empty()).last().map(|l| js_slice(l, 80)).unwrap_or_default()
+}
+
+/// Is a question on screen instead of the input box: one of Claude's welcome screens, or a menu? Such a tab reads as
+/// idle or as a plain terminal, and a prompt sent to it would answer the question.
+fn asks_in_the_tab(buffer: &str) -> bool {
+    let lines: Vec<String> = buffer.split('\n').map(strip_ws).filter(|l| !l.is_empty()).map(|l| l.to_lowercase()).collect();
+    let tail = &lines[lines.len().saturating_sub(12)..];
+    lines.last().is_some_and(|l| l.contains("entertoconfirm") || l.contains("entertoselect"))
+        || tail.iter().any(|l| l.contains("choosethetextstyle") || l.contains("selectloginmethod"))
 }
 
 fn run(ctx: &Ctx) -> anyhow::Result<()> {
@@ -166,6 +175,9 @@ fn run(ctx: &Ctx) -> anyhow::Result<()> {
                 permission_mode.map(|m| format!("  ·  {}", m.as_str())).unwrap_or_default(),
                 ctx_usage.map(|u| format!("  ·  {}", format_context(&u))).unwrap_or_default()
             );
+            if !matches!(status, SessionStatus::Suspended | SessionStatus::Gone) && asks_in_the_tab(&buffer) {
+                println!("    a question is waiting in the tab: answer it there (cctabs scrollback {name} shows it)");
+            }
             let draft = if status == SessionStatus::Idle || status == SessionStatus::Active {
                 adapter.input_draft(&b.blockid)
             } else {
@@ -208,6 +220,15 @@ mod tests {
         assert_eq!(status_label(SessionStatus::Suspended, false), "⏸ suspended");
         assert_eq!(status_label(SessionStatus::Suspended, true), "⏸ suspended (dormant — wakes via send/resume, not Enter)");
         assert_eq!(status_label(SessionStatus::Terminal, false), "  terminal");
+    }
+
+    #[test]
+    fn a_question_in_the_tab_is_said() {
+        assert!(asks_in_the_tab("WARNING: Claude Code running in Bypass Permissions mode\n❯ No, exit\n  Yes, I accept\nentertoconfirm·esctocancel\n\n"));
+        assert!(asks_in_the_tab("Welcome to Claude Code\nChoose the text style that looks best\n❯ Dark mode\n  Light mode"));
+        // A conversation about such a question, with the input box under it.
+        assert!(!asks_in_the_tab("press enter to confirm\n──────\n❯ \n──────\n⏵⏵ auto mode on (shift+tab to cycle)"));
+        assert!(!asks_in_the_tab(""));
     }
 
     #[test]

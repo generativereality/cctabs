@@ -36,7 +36,8 @@ html:has(.cchome){background:#0c0f13;scroll-behavior:smooth}
 .cchome .term .p{color:var(--accent)}
 .cchome .term .c{color:#8792a0}
 .cchome .install{display:flex;align-items:center;gap:1ch;padding-right:12px}
-.cchome .install code{flex:1;overflow-x:auto;scrollbar-width:none;font-size:inherit}
+.cchome .install+.install{margin-top:var(--s1,8px)}
+.cchome .install code{flex:1;min-width:0;white-space:normal;overflow-wrap:anywhere;font-size:inherit}
 .cchome .typed{animation:cc-type .9s steps(40) .3s both}
 @keyframes cc-type{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
 .cchome .copy{flex:none;font:500 var(--t-2xs) var(--mono);color:var(--muted);background:var(--ground);border:1px solid var(--line);border-radius:4px;padding:6px 10px;cursor:pointer;transition:color .15s var(--ease-out),border-color .15s var(--ease-out)}

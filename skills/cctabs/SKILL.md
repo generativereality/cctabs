@@ -29,9 +29,9 @@ You drive Claude Code and Codex CLI sessions that each run in their own **termin
 
 ## When a command fails on setup
 
-- **Not installed:** ask, then install it: one native program, no runtime. macOS/Linux: the install script; Windows: the release download, or npm where the user has it. → [references/install.md](references/install.md)
+- **Not installed:** ask, then install it: one native program, no runtime. there is an install script for macOS/Linux and one for Windows. → [references/install.md](references/install.md)
 - **Orca, Herdr TUI and the Herdr app need no plugin:** cctabs drives them through their own CLIs (`orca`, `herdr`, `hc`). The two Herdrs are separate programs; the app's window must be open. `--color` and `sort` are Tabby-only; Herdr has no `restart-app` (detach and reattach instead).
-- **"Tabby plugin not reachable":** ask, then `cctabs install-tabby-plugin --yes` (it saves the tabs, restarts Tabby and restores them; your turn ends there).
+- **"Tabby plugin not reachable":** ask, then `cctabs install-tabby-plugin --yes` (on a first install it prints what the user does next: quit and reopen Tabby, and the line that brings this conversation back).
 - **`[cctabs] OUTDATED …` on stderr:** offer what the line says (it names the way this copy was installed); the skill and the CLI update separately.
 - Anything else: `cctabs doctor`. → [install.md](references/install.md), [troubleshooting.md](references/troubleshooting.md)
 

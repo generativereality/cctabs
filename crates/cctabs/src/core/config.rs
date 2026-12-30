@@ -19,9 +19,43 @@ pub fn config_path() -> PathBuf {
     home_dir().join(".config").join("cctabs").join("config.toml")
 }
 
+/// Lets a tab be switched to Bypass Permissions mode. The first `claude` that gets it asks the person, once, to accept
+/// that mode, on a screen whose cursor starts on "No, exit" and which cctabs never answers.
+const ALLOW_BYPASS: &str = "--allow-dangerously-skip-permissions";
+
+/// Has the person accepted Bypass Permissions mode in Claude Code on this computer? Claude Code records it in
+/// `settings.json` (`skipDangerousModePermissionPrompt`), and older versions in `.claude.json`
+/// (`bypassPermissionsModeAccepted`).
+fn bypass_accepted(settings_json: &str, claude_json: &str) -> bool {
+    let on = |text: &str, key: &str| {
+        serde_json::from_str::<serde_json::Value>(text).ok().and_then(|v| v.get(key)?.as_bool()).unwrap_or(false)
+    };
+    on(settings_json, "skipDangerousModePermissionPrompt") || on(claude_json, "bypassPermissionsModeAccepted")
+}
+
+fn bypass_accepted_here() -> bool {
+    let read = |p: PathBuf| fs::read_to_string(p).unwrap_or_default();
+    let (dir, state) = match std::env::var_os("CLAUDE_CONFIG_DIR").filter(|v| !v.is_empty()).map(PathBuf::from) {
+        Some(d) => (d.clone(), d.join(".claude.json")),
+        None => (home_dir().join(".claude"), home_dir().join(".claude.json")),
+    };
+    bypass_accepted(&read(dir.join("settings.json")), &read(state))
+}
+
+/// The `claude` flags when the config file sets none. Someone who has never accepted Bypass Permissions mode gets no
+/// flag: with it, their very first `cctabs new` stopped on that question and the prompt was never delivered. Someone
+/// who has accepted it keeps what cctabs has always done.
+fn default_claude_flags(bypass_accepted: bool) -> Vec<String> {
+    if bypass_accepted {
+        vec![ALLOW_BYPASS.into()]
+    } else {
+        vec![]
+    }
+}
+
 pub fn default_config() -> Config {
     Config {
-        claude: FlagsSection { flags: vec!["--allow-dangerously-skip-permissions".into()] },
+        claude: FlagsSection { flags: vec![] },
         codex: FlagsSection { flags: vec![] },
         defaults: Defaults { workspace: String::new(), prefix: String::new(), color: String::new(), background: false },
     }
@@ -31,8 +65,10 @@ pub const DEFAULT_CONFIG_FILE: &str = r##"# cctabs configuration
 # https://cctabs.com
 
 [claude]
-# Extra flags passed to every `claude` invocation.
-flags = ["--allow-dangerously-skip-permissions"]
+# Extra flags passed to every `claude` invocation, for example
+# flags = ["--model", "sonnet"]
+# Left out, cctabs adds only --allow-dangerously-skip-permissions, and only if you
+# have already accepted Bypass Permissions mode in Claude Code.
 
 [codex]
 # Extra flags passed to every `codex` launch (`cctabs new … --engine codex`).
@@ -104,11 +140,12 @@ pub fn parse_toml(text: &str) -> BTreeMap<String, BTreeMap<String, TomlValue>> {
 
 pub fn load_config() -> Config {
     let mut config = default_config();
-    let Ok(text) = fs::read_to_string(config_path()) else { return config };
+    let text = fs::read_to_string(config_path()).unwrap_or_default();
     let parsed = parse_toml(&text);
-    if let Some(TomlValue::List(f)) = parsed.get("claude").and_then(|s| s.get("flags")) {
-        config.claude.flags = f.clone();
-    }
+    config.claude.flags = match parsed.get("claude").and_then(|s| s.get("flags")) {
+        Some(TomlValue::List(f)) => f.clone(),
+        _ => default_claude_flags(bypass_accepted_here()),
+    };
     if let Some(TomlValue::List(f)) = parsed.get("codex").and_then(|s| s.get("flags")) {
         config.codex.flags = f.clone();
     }
@@ -171,6 +208,28 @@ mod tests {
         assert_eq!(t["defaults"]["prefix"], TomlValue::Str("mbp-".into()));
         assert_eq!(t["defaults"]["background"], TomlValue::Bool(true));
         assert!(!t["defaults"].contains_key("bad"));
+    }
+
+    #[test]
+    fn someone_who_never_accepted_bypass_mode_gets_no_flag_that_asks_about_it() {
+        assert!(!bypass_accepted("", ""));
+        assert!(!bypass_accepted("{}", r#"{"hasCompletedOnboarding":true}"#));
+        assert!(!bypass_accepted(r#"{"skipDangerousModePermissionPrompt":false}"#, "not json"));
+        assert!(default_claude_flags(false).is_empty());
+    }
+
+    #[test]
+    fn someone_who_accepted_it_keeps_the_flag() {
+        assert!(bypass_accepted(r#"{"skipDangerousModePermissionPrompt":true}"#, ""));
+        assert!(bypass_accepted("", r#"{"bypassPermissionsModeAccepted":true}"#));
+        assert_eq!(default_claude_flags(true), ["--allow-dangerously-skip-permissions"]);
+    }
+
+    #[test]
+    fn the_config_file_cctabs_writes_leaves_the_claude_flags_to_the_default() {
+        let t = parse_toml(DEFAULT_CONFIG_FILE);
+        assert!(!t["claude"].contains_key("flags"));
+        assert_eq!(t["codex"]["flags"], TomlValue::List(vec![]));
     }
 
     #[test]

@@ -5,58 +5,36 @@ description: Install cctabs as a Claude Code plugin or as a single program on it
 
 # Getting Started
 
-## Prerequisites
+## What you need
 
-- **A terminal cctabs supports.** [Orca](https://onorca.dev),
-  [Herdr TUI](https://herdr.dev/tui) and the [Herdr app](https://herdr.dev) need
-  nothing extra: cctabs drives them through their own CLIs. The rest of this page uses Tabby, which needs a companion plugin.
-- **[Tabby](https://tabby.sh)** with the
-  [`tabby-cctabs`](https://www.npmjs.com/package/tabby-cctabs) plugin installed.
-  It stays responsive with many open tabs and is fast on tab creation and
-  scrollback reads, which matters once Claude is orchestrating 10+ sessions.
-  Tabby runs on macOS, Linux, and Windows; cctabs is tested on **macOS** and
-  **Windows 11**, and on Linux in both Herdrs. Tabby on Linux hasn't been tried yet, but the
-  plugin format is portable, so it might Just Work. If you hit issues on another platform or
-  want a new terminal supported, point Claude Code at
-  [the repo](https://github.com/generativereality/cctabs), share the
-  error, and ask it to investigate + open a PR — the backend interface is
-  small ([`TerminalAdapter`](https://github.com/generativereality/cctabs/blob/main/crates/cctabs/src/core/adapter.rs)).
-
-  ::: warning Wave Terminal is no longer supported
-  Wave was supported through 0.4.x and was withdrawn in **0.5.0**: tabs would
-  open, but the Claude session inside them often never started. cctabs now
-  exits with a pointer to Tabby when it detects Wave. Your conversations are
-  not affected — they live in `~/.claude/projects`, so `cctabs restore` brings
-  them back by name once Tabby is set up.
-  :::
-- [Claude Code](https://claude.ai/code) — `claude` on your PATH
-
-**One-time setup:** install the cctabs plugin from Tabby → **Settings → Plugins** (search "cctabs"), or run `cctabs install-tabby-plugin` from inside a Tabby tab. To sideload a dev build instead, see [`tabby-plugin/README.md`](https://github.com/generativereality/cctabs/tree/main/tabby-plugin). Restart Tabby afterwards.
+- **Claude Code**, with `claude` on your PATH.
+- **A terminal cctabs works in:** [Tabby](https://tabby.sh), [Orca](https://onorca.dev), [Herdr TUI](https://herdr.dev/tui) or the [Herdr app](https://herdr.dev). cctabs is tested on macOS and Windows 11, and on Linux in both Herdrs.
 
 ## Install
 
 ### As a Claude Code plugin (recommended)
 
-The plugin installs both the `cctabs` CLI and the Claude Code skill in one step. Run these slash commands inside a [Claude Code](https://claude.ai/code) session:
+In [Claude Code](https://claude.ai/code):
 
 ```
-❯ /plugin marketplace add generativereality/plugins
-  ⎿  Successfully added marketplace: generativereality
-
-❯ /plugin install cctabs@generativereality
-  ⎿  ✓ Installed cctabs. Run /reload-plugins to activate.
-
-❯ /reload-plugins
-  ⎿  Reloaded: 1 plugin · 0 skills · 5 agents · 0 hooks · 0 plugin MCP servers · 0 plugin LSP servers
+/plugin marketplace add generativereality/plugins
+/plugin install cctabs@generativereality
+/reload-plugins
 ```
 
-> **Note:** These are Claude Code slash commands, not shell commands. Type them at the `❯` prompt inside a Claude Code session.
+They are typed at Claude Code's `❯` prompt, one at a time, not in a shell.
 
-### The CLI on its own
+Then ask Claude, in a terminal cctabs supports: *"With cctabs, which tabs do I have open?"* The plugin is what teaches Claude to use cctabs. The `cctabs` program itself comes next: Claude notices it is missing, asks you, and installs it.
 
-cctabs is one native program, written in Rust, with nothing else to install. This
-gives you the `cctabs` command but **not** the Claude Code skill (see
-[below](#add-the-claude-code-skill)).
+**In Tabby there is one more step**, once: a small plugin inside Tabby that cctabs talks to. Claude asks about that too, or run `cctabs install-tabby-plugin` in a Tabby tab. Then quit Tabby and open it again, because it loads new plugins only when it starts. That closes the Claude you were talking to; `claude --continue` in the same folder picks the conversation up again. Orca, Herdr TUI and the Herdr app need nothing installed.
+
+**It works when** Claude answers that question with your tabs. Now try: *"Open a tab called tests and ask it to run the tests."*
+
+**Stuck?** `cctabs doctor` checks the setup and says what is missing. If that doesn't settle it, [ask here](https://github.com/generativereality/cctabs/issues/new): any question is fine, and what your screen said is enough.
+
+### The program on its own
+
+This gives you the `cctabs` command but does **not** teach Claude to use it (see [below](#add-the-claude-code-skill)).
 
 On macOS and Linux:
 
@@ -64,25 +42,29 @@ On macOS and Linux:
 curl -fsSL https://raw.githubusercontent.com/generativereality/cctabs/main/install.sh | bash
 ```
 
-It puts `cctabs` in `~/.local/bin`. On Windows, download `cctabs-win32-x64.zip`
-(or `-arm64`) from [Releases](https://github.com/generativereality/cctabs/releases)
-and put the `cctabs.exe` inside it on your PATH.
+On Windows 11, in PowerShell:
 
-If you already use npm, this installs the same program on any of the three:
-
-```bash
-npm install -g @generativereality/cctabs
+```powershell
+irm https://raw.githubusercontent.com/generativereality/cctabs/main/install.ps1 | iex
 ```
 
-Verify:
+Both put `cctabs` in `~/.local/bin` and say what to do if your shell doesn't look there. If you already use npm, `npm install -g @generativereality/cctabs` installs the same program on any of the three.
+
+Check it with:
 
 ```bash
 cctabs --version
 ```
 
+In Tabby, run `cctabs install-tabby-plugin` in a Tabby tab as well, then quit Tabby and open it again. You can also install it from Tabby → **Settings → Plugins** (search "cctabs").
+
+::: warning Wave Terminal is no longer supported
+Wave was supported through 0.4.x and withdrawn in **0.5.0**: tabs would open, but the Claude session inside them often never started. Your conversations are not affected. They live in `~/.claude/projects`, so `cctabs restore` brings them back by name in another terminal.
+:::
+
 ## First session
 
-From inside Tabby, with the cctabs plugin running:
+In a tab of your terminal:
 
 ```bash
 cctabs sessions
@@ -97,7 +79,7 @@ cctabs new myproject ~/Dev/myproject
 ```
 
 cctabs will:
-1. Open a new Tabby tab
+1. Open a new tab
 2. Rename it to `myproject`
 3. `cd` to `~/Dev/myproject`
 4. Launch `claude --name myproject`
@@ -106,7 +88,7 @@ The tab title and Claude session name are in sync from the start.
 
 ## Add the Claude Code skill
 
-If you installed via the plugin method above, the skill is already included — no extra steps needed.
+The plugin above already includes it.
 
 If you installed the CLI on its own and want to add the skill separately:
 
